@@ -13,6 +13,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ErrorCarga } from '../../src/components/ErrorCarga';
 import {
   formatCurrency,
   MovimientoItem,
@@ -32,6 +33,7 @@ interface ResumenMes {
 export default function InicioScreen() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
+  const [errorCarga, setErrorCarga] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const [saldosCuentas, setSaldosCuentas] = useState<SaldoCuenta[]>([]);
@@ -62,8 +64,10 @@ export default function InicioScreen() {
         pendientes: pendientesData.registrosPendientes,
       });
       setUltimosMovimientos(movsData);
+      setErrorCarga(false);
     } catch (error) {
       console.error('Error cargando pantalla Inicio:', error);
+      setErrorCarga(true);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -90,6 +94,14 @@ export default function InicioScreen() {
     return (
       <SafeAreaView style={styles.center}>
         <ActivityIndicator size="large" color={Colors.emerald} />
+      </SafeAreaView>
+    );
+  }
+
+  if (errorCarga) {
+    return (
+      <SafeAreaView style={styles.center}>
+        <ErrorCarga onReintentar={cargarDatos} />
       </SafeAreaView>
     );
   }

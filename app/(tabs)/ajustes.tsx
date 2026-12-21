@@ -28,6 +28,7 @@ import {
   type RecurrenteDetallado,
 } from '../../src/services';
 import type { Categoria, Cuenta, Lugar } from '../../src/models';
+import { ErrorCarga } from '../../src/components/ErrorCarga';
 import { formatCurrency } from '../../src/components/MovimientoItem';
 import { Colors, Radius, Spacing } from '../../src/theme/colors';
 import { parseImporte } from '../../src/utils/dinero';
@@ -37,6 +38,7 @@ type SeccionCatalogo = 'cuentas' | 'categorias' | 'lugares' | 'recurrentes';
 
 export default function AjustesScreen() {
   const [loading, setLoading] = useState(true);
+  const [errorCarga, setErrorCarga] = useState(false);
   const [exporting, setExporting] = useState<string | null>(null);
   const [seccionActiva, setSeccionActiva] =
     useState<SeccionCatalogo>('cuentas');
@@ -84,6 +86,7 @@ export default function AjustesScreen() {
         )
       );
       setRecurrentes(recs);
+      setErrorCarga(false);
 
       // Drops a selection that its chips no longer show
       const activas = cts.filter((c) => c.activa);
@@ -91,6 +94,7 @@ export default function AjustesScreen() {
       setRecCategoriaId((prev) => cats.find((c) => c.id === prev)?.id ?? null);
     } catch (error) {
       console.error('Error cargando ajustes:', error);
+      setErrorCarga(true);
     } finally {
       setLoading(false);
     }
@@ -286,6 +290,7 @@ export default function AjustesScreen() {
           showsVerticalScrollIndicator={false}
         >
           <Text style={styles.screenTitle}>Ajustes y Datos</Text>
+          {errorCarga && <ErrorCarga onReintentar={cargarCatalogos} />}
 
           {/* BLOQUE EXPORTACIÓN METABASE / CSV */}
           <View style={styles.exportCard}>

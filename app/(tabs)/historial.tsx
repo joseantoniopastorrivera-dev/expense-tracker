@@ -16,6 +16,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ErrorCarga } from '../../src/components/ErrorCarga';
 import {
   formatCurrency,
   MovimientoItem,
@@ -77,6 +78,7 @@ export default function HistorialScreen() {
   const params = useLocalSearchParams<{ estado?: string; lugarId?: string }>();
 
   const [loading, setLoading] = useState(true);
+  const [errorCarga, setErrorCarga] = useState(false);
   const [movimientos, setMovimientos] = useState<MovimientoListado[]>([]);
   const [resumen, setResumen] = useState<ResumenFiltrado | null>(null);
 
@@ -153,8 +155,10 @@ export default function HistorialScreen() {
       setEtiquetas(etqs);
       setMovimientos(movs);
       setResumen(totales);
+      setErrorCarga(false);
     } catch (error) {
       console.error('Error cargando historial:', error);
+      if (carga === ultimaCarga.current) setErrorCarga(true);
     } finally {
       setLoading(false);
     }
@@ -261,6 +265,14 @@ export default function HistorialScreen() {
       ]
     );
   };
+
+  if (errorCarga) {
+    return (
+      <SafeAreaView style={styles.center}>
+        <ErrorCarga onReintentar={cargarDatos} />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>

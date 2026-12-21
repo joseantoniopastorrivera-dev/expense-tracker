@@ -59,7 +59,7 @@ it('R-011: returns to 29 February in a leap year', async () => {
   expect((await fechasGeneradas()).at(-1)).toBe('2028-02-29');
 });
 
-it.failing('R-012: skips the paused period when a rule resumes', async () => {
+it('R-012: skips the paused period when a rule resumes', async () => {
   hoy('2026-06-15');
   const id = await recurrentesService.crear({ ...regla, activa: 0 });
   await recurrentesService.alternarActiva(id);
@@ -75,6 +75,14 @@ it('R-020: moves money to the target account of a recurring transfer', async () 
 
   const saldos = await movimientosService.obtenerSaldosCuentas();
   expect(saldos.map((s) => s.saldo_actual)).toEqual([-10, 10, 0]);
+});
+
+it('creates each transaction once when two runs overlap', async () => {
+  hoy('2026-01-15');
+  await recurrentesService.crear(regla);
+  await Promise.all([recurrentesService.procesarVencidos(), recurrentesService.procesarVencidos()]);
+
+  expect(await fechasGeneradas()).toEqual(['2026-01-10']);
 });
 
 it('R-016: rejects a rule whose date has the wrong format', async () => {

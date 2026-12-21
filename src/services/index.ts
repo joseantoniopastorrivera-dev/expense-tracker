@@ -16,10 +16,11 @@ export {
 
 export {
   recurrentesService,
-  type FrecuenciaRecurrente,
   type RecurrenteDetallado,
   type ResultadoProcesamientoRecurrentes,
 } from './recurrentesService';
+
+export { ErrorValidacion } from './validacion';
 
 export {
   exportService,

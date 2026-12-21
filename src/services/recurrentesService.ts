@@ -1,15 +1,8 @@
-import { getDatabase } from '../db/database';
+import type { SQLiteDatabase } from 'expo-sqlite';
+import { enTransaccion, escribir, getDatabase } from '../db/database';
 import { Recurrente } from '../models';
-
-export type FrecuenciaRecurrente =
-  | 'diaria'
-  | 'semanal'
-  | 'quincenal'
-  | 'mensual'
-  | 'bimestral'
-  | 'trimestral'
-  | 'semestral'
-  | 'anual';
+import { hoyISO, siguienteFecha } from '../utils/fechas';
+import { ErrorValidacion, validarFecha, validarOperacion } from './validacion';
 
 export interface RecurrenteDetallado extends Recurrente {
   cuenta_nombre: string;
@@ -23,73 +16,59 @@ export interface ResultadoProcesamientoRecurrentes {
   movimientosGenerados: number;
 }
 
-// ============================================================================
-// HELPERS DE FECHA (YYYY-MM-DD en hora local, sin desfases UTC)
-// ============================================================================
-
-function obtenerHoyLocal(): string {
-  const ahora = new Date();
-  const y = ahora.getFullYear();
-  const m = String(ahora.getMonth() + 1).padStart(2, '0');
-  const d = String(ahora.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+async function validarRegla<T extends Omit<Recurrente, 'id'>>(
+  db: SQLiteDatabase,
+  regla: T
+): Promise<T> {
+  if (!regla.concepto.trim()) throw new ErrorValidacion('Escribe el concepto.');
+  validarFecha(regla.proxima_fecha);
+  return validarOperacion(db, regla);
 }
 
-/**
+async function guardarCambios(
+  db: SQLiteDatabase,
+  actual: Recurrente,
+  cambios: Partial<Omit<Recurrente, 'id'>>
+): Promise<void> {
+  const regla = await validarRegla(db, { ...actual, ...cambios });
 
-- Calcula la siguiente fecha YYYY-MM-DD evitando desbordamientos de fin de mes
-- (ej. 31 enero + 1 mes -> 28/29 febrero en lugar de marzo). Las reglas por meses
-- vuelven a diaEjecucion en cuanto el mes lo permite (28 febrero -> 31 marzo).
- */
-function calcularSiguienteFecha(
-  fechaStr: string,
-  frecuencia: string,
-  diaEjecucion: number
-): string {
-  const [anioStr, mesStr, diaStr] = fechaStr.split('-');
-  let anio = parseInt(anioStr, 10);
-  let mes = parseInt(mesStr, 10) - 1; // 0-indexed
-  const diaOriginal = parseInt(diaStr, 10);
-
-  const sumarMeses = (cantidad: number) => {
-    const totalMeses = mes + cantidad;
-    const nuevoAnio = anio + Math.floor(totalMeses / 12);
-    const nuevoMes = ((totalMeses % 12) + 12) % 12;
-    // Último día del mes destino
-    const ultimoDiaMes = new Date(nuevoAnio, nuevoMes + 1, 0).getDate();
-    const diaAjustado = Math.min(diaEjecucion, ultimoDiaMes);
-    return `${nuevoAnio}-${String(nuevoMes + 1).padStart(2, '0')}-${String(diaAjustado).padStart(2, '0')}`;
-  };
-
-  const sumarDias = (dias: number) => {
-    const fecha = new Date(anio, mes, diaOriginal + dias);
-    const y = fecha.getFullYear();
-    const m = String(fecha.getMonth() + 1).padStart(2, '0');
-    const d = String(fecha.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-  };
-
-  switch (frecuencia.toLowerCase()) {
-    case 'diaria':
-      return sumarDias(1);
-    case 'semanal':
-      return sumarDias(7);
-    case 'quincenal':
-      return sumarDias(15);
-    case 'mensual':
-      return sumarMeses(1);
-    case 'bimestral':
-      return sumarMeses(2);
-    case 'trimestral':
-      return sumarMeses(3);
-    case 'semestral':
-      return sumarMeses(6);
-    case 'anual':
-      return sumarMeses(12);
-    default:
-      // Fallback seguro a mensual si llega un valor no estándar
-      return sumarMeses(1);
+  // A resumed rule continues from its next date and skips the paused period.
+  if (!actual.activa && regla.activa) {
+    const hoy = hoyISO();
+    while (regla.proxima_fecha < hoy) {
+      regla.proxima_fecha = siguienteFecha(
+        regla.proxima_fecha,
+        regla.frecuencia,
+        regla.dia_ejecucion
+      );
+    }
   }
+
+  await db.runAsync(
+    `UPDATE recurrentes SET
+      concepto = ?, tipo = ?, importe = ?, cuenta_id = ?, cuenta_destino_id = ?, categoria_id = ?,
+      frecuencia = ?, dia_ejecucion = ?, proxima_fecha = ?, activa = ?
+    WHERE id = ?`,
+    [
+      regla.concepto.trim(),
+      regla.tipo,
+      regla.importe,
+      regla.cuenta_id,
+      regla.cuenta_destino_id,
+      regla.categoria_id,
+      regla.frecuencia,
+      regla.dia_ejecucion,
+      regla.proxima_fecha,
+      regla.activa,
+      actual.id,
+    ]
+  );
+}
+
+async function obtenerRegla(db: SQLiteDatabase, id: number): Promise<Recurrente> {
+  const regla = await db.getFirstAsync<Recurrente>('SELECT * FROM recurrentes WHERE id = ?', [id]);
+  if (!regla) throw new ErrorValidacion('El movimiento recurrente ya no existe.');
+  return regla;
 }
 
 // ============================================================================
@@ -117,95 +96,44 @@ export const recurrentesService = {
   },
 
   async crear(data: Omit<Recurrente, 'id'>): Promise<number> {
-    const db = await getDatabase();
-    const result = await db.runAsync(
-      `INSERT INTO recurrentes (
-        concepto, tipo, importe, cuenta_id, cuenta_destino_id, categoria_id,
-        frecuencia, dia_ejecucion, proxima_fecha, activa
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        data.concepto.trim(),
-        data.tipo,
-        Math.abs(data.importe),
-        data.cuenta_id,
-        data.cuenta_destino_id ?? null,
-        data.categoria_id ?? null,
-        data.frecuencia,
-        data.dia_ejecucion,
-        data.proxima_fecha,
-        data.activa ?? 1,
-      ]
-    );
-    return result.lastInsertRowId;
+    return enTransaccion(async (db) => {
+      const regla = await validarRegla(db, data);
+      const result = await db.runAsync(
+        `INSERT INTO recurrentes (
+          concepto, tipo, importe, cuenta_id, cuenta_destino_id, categoria_id,
+          frecuencia, dia_ejecucion, proxima_fecha, activa
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          regla.concepto.trim(),
+          regla.tipo,
+          regla.importe,
+          regla.cuenta_id,
+          regla.cuenta_destino_id,
+          regla.categoria_id,
+          regla.frecuencia,
+          regla.dia_ejecucion,
+          regla.proxima_fecha,
+          regla.activa,
+        ]
+      );
+      return result.lastInsertRowId;
+    });
   },
 
   async actualizar(id: number, data: Partial<Omit<Recurrente, 'id'>>): Promise<void> {
-    const db = await getDatabase();
-    const campos: string[] = [];
-    const valores: any[] = [];
-
-    if (data.concepto !== undefined) {
-      campos.push('concepto = ?');
-      valores.push(data.concepto.trim());
-    }
-    if (data.tipo !== undefined) {
-      campos.push('tipo = ?');
-      valores.push(data.tipo);
-    }
-    if (data.importe !== undefined) {
-      campos.push('importe = ?');
-      valores.push(Math.abs(data.importe));
-    }
-    if (data.cuenta_id !== undefined) {
-      campos.push('cuenta_id = ?');
-      valores.push(data.cuenta_id);
-    }
-    if (data.cuenta_destino_id !== undefined) {
-      campos.push('cuenta_destino_id = ?');
-      valores.push(data.cuenta_destino_id);
-    }
-    if (data.categoria_id !== undefined) {
-      campos.push('categoria_id = ?');
-      valores.push(data.categoria_id);
-    }
-    if (data.frecuencia !== undefined) {
-      campos.push('frecuencia = ?');
-      valores.push(data.frecuencia);
-    }
-    if (data.dia_ejecucion !== undefined) {
-      campos.push('dia_ejecucion = ?');
-      valores.push(data.dia_ejecucion);
-    }
-    if (data.proxima_fecha !== undefined) {
-      campos.push('proxima_fecha = ?');
-      valores.push(data.proxima_fecha);
-    }
-    if (data.activa !== undefined) {
-      campos.push('activa = ?');
-      valores.push(data.activa);
-    }
-
-    if (campos.length === 0) return;
-    valores.push(id);
-
-    await db.runAsync(`UPDATE recurrentes SET ${campos.join(', ')} WHERE id = ?`, valores);
+    await enTransaccion(async (db) => guardarCambios(db, await obtenerRegla(db, id), data));
   },
 
   async alternarActiva(id: number): Promise<void> {
-    const db = await getDatabase();
-    await db.runAsync(
-      'UPDATE recurrentes SET activa = CASE WHEN activa = 1 THEN 0 ELSE 1 END WHERE id = ?',
-      [id]
-    );
+    await enTransaccion(async (db) => {
+      const regla = await obtenerRegla(db, id);
+      await guardarCambios(db, regla, { activa: regla.activa ? 0 : 1 });
+    });
   },
 
   async eliminar(id: number): Promise<void> {
-    const db = await getDatabase();
-    await db.withTransactionAsync(async () => {
-      // Desvincular movimientos históricos para conservar el registro sin romper FK
-      await db.runAsync('UPDATE movimientos SET recurrente_id = NULL WHERE recurrente_id = ?', [id]);
-      await db.runAsync('DELETE FROM recurrentes WHERE id = ?', [id]);
-    });
+    // ON DELETE SET NULL conserva los movimientos que generó
+    await escribir('DELETE FROM recurrentes WHERE id = ?', [id]);
   },
 
   /**
@@ -218,36 +146,29 @@ export const recurrentesService = {
   async procesarVencidos(
     estadoPorDefecto: 'pendiente' | 'pagado' = 'pendiente'
   ): Promise<ResultadoProcesamientoRecurrentes> {
-    const db = await getDatabase();
-    const hoy = obtenerHoyLocal();
+    const hoy = hoyISO();
 
-    const vencidas = await db.getAllAsync<Recurrente>(
-      'SELECT * FROM recurrentes WHERE activa = 1 AND proxima_fecha <= ?',
-      [hoy]
-    );
+    // Reads the rules inside the transaction: two simultaneous calls must not see the same due rule.
+    return enTransaccion(async (db) => {
+      const vencidas = await db.getAllAsync<Recurrente>(
+        'SELECT * FROM recurrentes WHERE activa = 1 AND proxima_fecha <= ?',
+        [hoy]
+      );
+      let movimientosGenerados = 0;
 
-    if (vencidas.length === 0) {
-      return { reglasProcesadas: 0, movimientosGenerados: 0 };
-    }
-
-    let movimientosGenerados = 0;
-
-    await db.withTransactionAsync(async () => {
       for (const regla of vencidas) {
-        let fechaIteracion = regla.proxima_fecha;
-        let iteracionesSeguridad = 0;
-        const MAX_ITERACIONES = 365; // Evita bucles infinitos ante datos corruptos
+        let fecha = regla.proxima_fecha;
 
-        while (fechaIteracion <= hoy && iteracionesSeguridad < MAX_ITERACIONES) {
+        while (fecha <= hoy) {
           await db.runAsync(
             `INSERT INTO movimientos (
-              tipo, importe, fecha, hora, estado,
-              cuenta_id, cuenta_destino_id, categoria_id, lugar_id, nota, recurrente_id
-            ) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, NULL, ?, ?)`,
+              tipo, importe, fecha, estado,
+              cuenta_id, cuenta_destino_id, categoria_id, nota, recurrente_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               regla.tipo,
               regla.importe,
-              fechaIteracion,
+              fecha,
               estadoPorDefecto,
               regla.cuenta_id,
               regla.cuenta_destino_id,
@@ -256,27 +177,17 @@ export const recurrentesService = {
               regla.id,
             ]
           );
-
           movimientosGenerados++;
-          fechaIteracion = calcularSiguienteFecha(
-            fechaIteracion,
-            regla.frecuencia,
-            regla.dia_ejecucion
-          );
-          iteracionesSeguridad++;
+          fecha = siguienteFecha(fecha, regla.frecuencia, regla.dia_ejecucion);
         }
 
-        // Guardar la próxima fecha futura en la regla
         await db.runAsync('UPDATE recurrentes SET proxima_fecha = ? WHERE id = ?', [
-          fechaIteracion,
+          fecha,
           regla.id,
         ]);
       }
-    });
 
-    return {
-      reglasProcesadas: vencidas.length,
-      movimientosGenerados,
-    };
+      return { reglasProcesadas: vencidas.length, movimientosGenerados };
+    });
   },
 };

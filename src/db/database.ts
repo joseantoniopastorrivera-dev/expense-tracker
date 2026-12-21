@@ -26,6 +26,35 @@ export async function closeDatabase(): Promise<void> {
   }
 }
 
+// expo-sqlite shares one connection, so a write that starts inside another one's
+// transaction joins it and is lost if that one rolls back. Every write waits its turn here.
+let ultimaEscritura: Promise<unknown> = Promise.resolve();
+
+export function enCola<T>(tarea: (db: SQLite.SQLiteDatabase) => Promise<T>): Promise<T> {
+  const resultado = ultimaEscritura.then(async () => tarea(await getDatabase()));
+  ultimaEscritura = resultado.catch(() => undefined);
+  return resultado;
+}
+
+/** Runs one write statement. Inside enTransaccion(), use its `db` instead: this would wait forever. */
+export function escribir(
+  sql: string,
+  params: SQLite.SQLiteBindValue[] = []
+): Promise<SQLite.SQLiteRunResult> {
+  return enCola((db) => db.runAsync(sql, params));
+}
+
+/** Saves all the writes of `tarea` or none. */
+export function enTransaccion<T>(tarea: (db: SQLite.SQLiteDatabase) => Promise<T>): Promise<T> {
+  return enCola(async (db) => {
+    let resultado!: T;
+    await db.withTransactionAsync(async () => {
+      resultado = await tarea(db);
+    });
+    return resultado;
+  });
+}
+
 async function abrir(): Promise<SQLite.SQLiteDatabase> {
   const db = await SQLite.openDatabaseAsync(DB_NAME);
   try {

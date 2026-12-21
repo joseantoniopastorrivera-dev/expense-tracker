@@ -232,6 +232,17 @@ describe('settings', () => {
     expect(textos()).toContain('Recurrentes (1)');
   });
 
+  it('R-035: asks for the category of a recurring rule', async () => {
+    await abrir(<AjustesScreen />);
+    await pulsar('Recurrentes (0)');
+    await escribirEn('Concepto (ej. Gimnasio, Nómina)', 'Luz');
+    await escribirEn('Importe €', '40');
+    await pulsar('Añadir mensual');
+
+    expect(Alert.alert).toHaveBeenCalledWith('Datos incompletos', expect.stringContaining('categoría'));
+    expect(await recurrentesService.listar()).toEqual([]);
+  });
+
   it.each([
     ['ios', 'numbers-and-punctuation'],
     ['android', 'numeric'],

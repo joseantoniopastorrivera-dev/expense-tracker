@@ -199,10 +199,10 @@ export default function AjustesScreen() {
     const importe = parseImporte(recImporte);
     const dia = Number(recDia);
 
-    if (!concepto || importe === null || importe <= 0 || !recCuentaId) {
+    if (!concepto || importe === null || importe <= 0 || !recCuentaId || !recCategoriaId) {
       Alert.alert(
         'Datos incompletos',
-        'Indica concepto, importe válido y cuenta.'
+        'Indica concepto, importe válido, cuenta y categoría.'
       );
       return;
     }

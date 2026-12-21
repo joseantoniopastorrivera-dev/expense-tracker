@@ -1,12 +1,12 @@
 // app/_layout.tsx
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { initDatabase } from '../src/db/schema';
-import { procesarRecurrentes } from '../src/services/recurrentesService';
+import { avisarMovimientosGenerados } from '../src/hooks/useMovimientosGenerados';
+import { recurrentesService } from '../src/services';
 import { Colors, Spacing } from '../src/theme/colors';
 
 export default function RootLayout() {
@@ -18,8 +18,8 @@ export default function RootLayout() {
 
     async function bootstrap() {
       try {
-        await initDatabase();
-        await procesarRecurrentes();
+        // The first query opens the database and creates it if needed
+        await recurrentesService.procesarVencidos();
         if (isMounted) {
           setIsReady(true);
         }
@@ -41,6 +41,22 @@ export default function RootLayout() {
       isMounted = false;
     };
   }, []);
+
+  // The app can stay in the background past midnight, so due rules also run when it returns
+  useEffect(() => {
+    if (!isReady) return;
+
+    const suscripcion = AppState.addEventListener('change', async (estado) => {
+      if (estado !== 'active') return;
+      try {
+        const { movimientosGenerados } = await recurrentesService.procesarVencidos();
+        if (movimientosGenerados > 0) avisarMovimientosGenerados();
+      } catch (error) {
+        console.error('Error al procesar los recurrentes:', error);
+      }
+    });
+    return () => suscripcion.remove();
+  }, [isReady]);
 
   if (errorMsg) {
     return (

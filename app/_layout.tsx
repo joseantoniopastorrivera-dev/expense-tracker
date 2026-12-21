@@ -1,39 +1,115 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
-import { useFonts } from 'expo-font';
+// app/_layout.tsx
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Stack } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
-import 'react-native-reanimated';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { useColorScheme } from '@/hooks/useColorScheme';
-
-// Prevent the splash screen from auto-hiding before asset loading is complete.
-SplashScreen.preventAutoHideAsync();
+import { initDatabase } from '../src/db/schema';
+import { procesarRecurrentes } from '../src/services/recurrentesService';
+import { Colors, Spacing } from '../src/theme/colors';
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
-  const [loaded] = useFonts({
-    SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
-  });
+  const [isReady, setIsReady] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (loaded) {
-      SplashScreen.hideAsync();
-    }
-  }, [loaded]);
+    let isMounted = true;
 
-  if (!loaded) {
-    return null;
+    async function bootstrap() {
+      try {
+        await initDatabase();
+        await procesarRecurrentes();
+        if (isMounted) {
+          setIsReady(true);
+        }
+      } catch (error) {
+        console.error('Error al inicializar la base de datos:', error);
+        if (isMounted) {
+          setErrorMsg(
+            error instanceof Error
+              ? error.message
+              : 'Error inesperado al cargar la base de datos local.'
+          );
+        }
+      }
+    }
+
+    bootstrap();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  if (errorMsg) {
+    return (
+      <SafeAreaProvider>
+        <View style={styles.centerContainer}>
+          <Text style={styles.errorTitle}>No se pudo iniciar la app</Text>
+          <Text style={styles.errorText}>{errorMsg}</Text>
+        </View>
+      </SafeAreaProvider>
+    );
+  }
+
+  if (!isReady) {
+    return (
+      <SafeAreaProvider>
+        <View style={styles.centerContainer}>
+          <ActivityIndicator size="large" color={Colors.emerald} />
+          <Text style={styles.loadingText}>Cargando datos locales...</Text>
+        </View>
+      </SafeAreaProvider>
+    );
   }
 
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <Stack>
+    <SafeAreaProvider>
+      <StatusBar style="dark" />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: Colors.background },
+        }}
+      >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="+not-found" />
+        <Stack.Screen
+          name="nuevo"
+          options={{
+            presentation: 'modal',
+            animation: 'slide_from_bottom',
+            headerShown: false,
+          }}
+        />
       </Stack>
-      <StatusBar style="auto" />
-    </ThemeProvider>
+    </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  centerContainer: {
+    flex: 1,
+    backgroundColor: Colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: Spacing.lg,
+  },
+  loadingText: {
+    marginTop: Spacing.md,
+    fontSize: 15,
+    color: Colors.textSecondary,
+    fontWeight: '500',
+  },
+  errorTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: Colors.pomegranate,
+    marginBottom: Spacing.sm,
+  },
+  errorText: {
+    fontSize: 14,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+  },
+});

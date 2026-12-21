@@ -36,8 +36,6 @@ docs/
   gemini/                Original Gemini chats and discarded file versions
 ```
 
-The Expo template's example files (`app/(tabs)/explore.tsx`, `app/+not-found.tsx`, `components/`, `constants/`, `hooks/`) are still in the repo.
-
 ## SQLite schema
 
 Defined in `src/db/schema.ts`. Tables store amounts as integer euro cents; the `*_metabase` views convert them to euros. `PRAGMA user_version` holds the schema version, and the app refuses a database whose version it does not know.

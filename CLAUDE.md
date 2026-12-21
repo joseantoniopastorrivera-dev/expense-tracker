@@ -32,7 +32,7 @@ Personal expense tracker for Android and iOS, used by two people (one phone each
   - `docs/architecture.md`: stack, folder layout, SQLite schema and business rules.
   - `docs/revision.md`: live audit board with every finding, its severity and its status.
   - `docs/gemini/`: the original Gemini chats (Spanish, never edited) and `variants/`, the discarded versions of files that a later chat regenerated.
-- `AGENTS.md` and `.claude/settings.json` come from the Expo template. `AGENTS.md` says routes live in `src/app/`; in this repo they live in `app/`.
+- `AGENTS.md` and `.claude/settings.json` come from the Expo template.
 
 ## Working rules
 

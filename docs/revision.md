@@ -2,9 +2,9 @@
 
 ## Current state
 
-- **Last session (2026-12-21):** the owner asked to fix the findings, following the [proposal](#proposal-reconcile-screens-and-services) with option A and the suggested answers to the four [owner decisions](#decisions-for-the-owner). Steps 1 to 4 are done: `tsc` reports 0 errors, the app bundles for Android and iOS, and tests cover the services and the screens.
-- **Phase:** fixing the findings, one pull request per step.
-- **Next step:** step 5: remove the template files (R-006, R-007), then check the app on a phone. Nothing has run on a phone yet.
+- **Last session (2026-12-21):** the owner asked to fix the findings, following the [proposal](#proposal-reconcile-screens-and-services) with option A and the suggested answers to the four [owner decisions](#decisions-for-the-owner). All are fixed except R-030. `tsc` reports 0 errors, the app bundles for Android and iOS, tests cover the services and the screens, and a web build ran in Chromium with a stand-in for `expo-sqlite`.
+- **Phase:** ready for a first run on a phone.
+- **Next step:** run the app on Android and iOS and check keyboards, safe areas, sharing and the exported `.db` in Metabase. Then fix R-030 and plan the rename to English.
 
 ## Findings
 
@@ -17,8 +17,8 @@ Severity: critical / important / minor. Status: pending / fixed / discarded.
 | R-003 | Important | `src/db/database.ts`, `src/db/seed.ts` | Two seeding paths: `seedInitialData()` runs inside `getDatabase()`, while `ejecutarSeedInicial()` in `seed.ts` is never called. | fixed |
 | R-004 | Important | `src/db/schema.ts` | `importe` and `saldo_inicial` are `REAL`, and no service rounds on input. Three expenses of 1.004 € and one of 0.004 € show as 1.00, 1.00, 1.00 and 0.00, yet the balance drops by 3.02. `obtenerResumenFiltrado()` returns 0.30000000000000004 for 0.1 + 0.2. Store integer cents. *(ran)* | fixed |
 | R-005 | Minor | `app/(tabs)/ajustes.tsx:150`, `app/nuevo.tsx:128` | Parameter `c` implicitly has type `any` (TS7006). | fixed |
-| R-006 | Minor | `app/(tabs)/explore.tsx`, `components/`, `constants/`, `hooks/` | The Expo template's example files remain. `explore.tsx` may show up as an extra tab because `app/(tabs)/_layout.tsx` never declares it; to verify on a device. | pending |
-| R-007 | Minor | `AGENTS.md` | The Expo template's agent guide says routes live in `src/app/`; this project uses `app/`. | pending |
+| R-006 | Minor | `app/(tabs)/explore.tsx`, `components/`, `constants/`, `hooks/` | The Expo template's example files remain. `explore.tsx` may show up as an extra tab because `app/(tabs)/_layout.tsx` never declares it; to verify on a device. | fixed |
+| R-007 | Minor | `AGENTS.md` | The Expo template's agent guide says routes live in `src/app/`; this project uses `app/`. | fixed |
 | R-008 | Critical | `app/nuevo.tsx:204`, `app/(tabs)/ajustes.tsx:212`, `:242` | `parseFloat(text.replace(',', '.'))` misreads thousands separators: `1.234,56` and `1.234` both become 1.234, so 1,234.56 € is saved as 1.23 €. It also accepts `12abc` as 12. The screen shows no error. *(ran)* | fixed |
 | R-009 | Important | `src/services/movimientosService.ts:64`, `src/db/schema.ts` | The service and the schema accept a transfer with no target account, or with the same account on both sides. The source loses 50 € and no account receives it. Only the form in `nuevo.tsx` blocks this. `actualizar({ tipo: 'transferencia' })` has the same gap and keeps the old category. *(ran)* | fixed |
 | R-010 | Important | `src/services/`, `src/db/database.ts` | `withTransactionAsync` shares one connection. When two writes overlap, the second `BEGIN` fails and its `ROLLBACK` cancels the first write: two simultaneous `crear()` calls saved neither. `getDatabase()` has the same race on first use, because it caches the connection only after seeding: three parallel first calls all failed. *(ran)* | fixed |

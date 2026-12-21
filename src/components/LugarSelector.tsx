@@ -1,6 +1,7 @@
 // src/components/LugarSelector.tsx
 import React, { useMemo, useState } from 'react';
 import {
+  Alert,
   Modal,
   Platform,
   Pressable,
@@ -70,6 +71,8 @@ export function LugarSelector({
       setNuevoNombre('');
       setBusqueda('');
       setModalVisible(false);
+    } catch {
+      Alert.alert('Error', 'No se pudo crear el sitio. Comprueba que no exista otro con ese nombre.');
     } finally {
       setCreando(false);
     }

@@ -7,7 +7,7 @@ import { Colors, Radius, Spacing } from '../theme/colors';
 export interface MovimientoListado {
   id: number;
   tipo: 'gasto' | 'ingreso' | 'transferencia';
-  importe: number;
+  importe: number; // Céntimos enteros
   fecha: string; // YYYY-MM-DD
   hora?: string | null;
   estado: 'pagado' | 'pendiente';
@@ -16,7 +16,7 @@ export interface MovimientoListado {
   cuenta_destino_nombre?: string | null;
   categoria_nombre?: string | null;
   lugar_nombre?: string | null;
-  etiquetas_nombres?: string[];
+  etiquetas?: { id: number; nombre: string }[];
 }
 
 interface MovimientoItemProps {
@@ -25,8 +25,8 @@ interface MovimientoItemProps {
   onLongPress?: (item: MovimientoListado) => void;
 }
 
-export function formatCurrency(amount: number): string {
-  return `${amount.toLocaleString('es-ES', {
+export function formatCurrency(centimos: number): string {
+  return `${(centimos / 100).toLocaleString('es-ES', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })} €`;
@@ -117,9 +117,9 @@ export function MovimientoItem({
             </View>
           )}
 
-          {item.etiquetas_nombres && item.etiquetas_nombres.length > 0 && (
+          {item.etiquetas && item.etiquetas.length > 0 && (
             <Text style={styles.tagsText} numberOfLines={1}>
-              {item.etiquetas_nombres.map((t) => `#${t}`).join(' ')}
+              {item.etiquetas.map((t) => `#${t.nombre}`).join(' ')}
             </Text>
           )}
         </View>

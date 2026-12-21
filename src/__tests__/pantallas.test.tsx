@@ -69,12 +69,14 @@ const contenido = (nodo: ReactTestInstance): string =>
 
 const textos = () => pantalla.root.findAllByType(Text).map(contenido);
 
-async function pulsar(texto: string) {
+async function pulsar(texto: string, veces = 1) {
   const boton = pantalla.root
     .findAllByType(Pressable)
     .find((p) => p.findAllByType(Text).some((t) => contenido(t) === texto));
   if (!boton) throw new Error(`No button with the text "${texto}"`);
-  await act(async () => boton.props.onPress());
+  await act(async () => {
+    for (let i = 0; i < veces; i++) boton.props.onPress();
+  });
   await esperar();
 }
 
@@ -235,6 +237,17 @@ describe('settings', () => {
       { concepto: 'Sueldo', importe: 150000, dia_ejecucion: 31, categoria_nombre: 'Nómina' },
     ]);
     expect(textos()).toContain('Recurrentes (1)');
+  });
+
+  it('R-034: a double tap creates one recurring rule', async () => {
+    await abrir(<AjustesScreen />);
+    await pulsar('Recurrentes (0)');
+    await pulsar('Alimentación');
+    await escribirEn('Concepto (ej. Gimnasio, Nómina)', 'Gimnasio');
+    await escribirEn('Importe €', '30');
+    await pulsar('Añadir mensual', 2);
+
+    expect(await recurrentesService.listar()).toHaveLength(1);
   });
 
   it('R-032: moves the rule form to an active account when its account is deactivated', async () => {

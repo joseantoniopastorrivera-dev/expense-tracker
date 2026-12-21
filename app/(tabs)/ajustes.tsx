@@ -1,5 +1,5 @@
 // app/(tabs)/ajustes.tsx
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -136,11 +136,18 @@ export default function AjustesScreen() {
   };
 
   // --- ACCIONES CATÁLOGOS ---
+  // A ref, because a second tap can arrive before a state change renders
+  const guardando = useRef(false);
+
   const guardar = async (accion: () => Promise<unknown>, mensaje: string) => {
+    if (guardando.current) return;
+    guardando.current = true;
     try {
       await accion();
     } catch (error) {
       Alert.alert('No se pudo guardar', mensajeDeError(error, mensaje));
+    } finally {
+      guardando.current = false;
     }
     cargarCatalogos();
   };

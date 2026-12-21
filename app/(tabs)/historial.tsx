@@ -191,14 +191,9 @@ export default function HistorialScreen() {
       text: string;
       style?: 'default' | 'cancel' | 'destructive';
       onPress?: () => void;
-    }[] = [
-      {
-        text: 'Editar',
-        onPress: () =>
-          router.push({ pathname: '/nuevo', params: { id: String(item.id) } }),
-      },
-    ];
+    }[] = [];
 
+    // Android shows three buttons at most. A tap on the transaction also opens the editor.
     if (item.estado === 'pendiente') {
       botones.push({
         text: 'Marcar como pagado',
@@ -210,6 +205,12 @@ export default function HistorialScreen() {
           }
           cargarDatos();
         },
+      });
+    } else {
+      botones.push({
+        text: 'Editar',
+        onPress: () =>
+          router.push({ pathname: '/nuevo', params: { id: String(item.id) } }),
       });
     }
 
@@ -224,7 +225,8 @@ export default function HistorialScreen() {
     Alert.alert(
       item.categoria_nombre || 'Movimiento',
       `${formatCurrency(item.importe)} · ${item.fecha}`,
-      botones
+      botones,
+      { cancelable: true }
     );
   };
 

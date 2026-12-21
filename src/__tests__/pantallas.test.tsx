@@ -96,6 +96,13 @@ async function conmutarCuenta(nombre: string, activa: boolean) {
   await esperar();
 }
 
+// Long-presses the only transaction and returns the arguments of the menu that opens.
+async function abrirMenu() {
+  const [fila] = pantalla.root.findAll((nodo) => nodo.props.onLongPress && nodo.props.item);
+  await act(async () => fila.props.onLongPress(fila.props.item));
+  return jest.mocked(Alert.alert).mock.lastCall ?? [];
+}
+
 beforeEach(() => {
   delete mockParams.id;
   mockBack.mockClear();
@@ -211,6 +218,17 @@ it('R-019, R-022: history gives pending totals apart and searches without accent
   expect(textos()).toContain('2 registros');
   expect(textos()).toContain('-10,00 €');
   expect(textos()).toContain('Pendiente, sin contar arriba: +0,00 € | -25,00 €');
+});
+
+describe('history', () => {
+  it('R-031: the menu fits the three buttons of an Android alert', async () => {
+    await movimientosService.crear({ ...gasto, estado: 'pendiente' });
+    await abrir(<HistorialScreen />);
+
+    const [, , botones, opciones] = await abrirMenu();
+    expect(botones?.map((b) => b.text)).toEqual(['Marcar como pagado', 'Eliminar', 'Cancelar']);
+    expect(opciones).toEqual({ cancelable: true });
+  });
 });
 
 describe('settings', () => {

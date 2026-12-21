@@ -20,6 +20,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # Covers src/ only until the screens compile (R-001).
-      - run: npx tsc --noEmit -p tsconfig.src.json
+      - run: npx tsc --noEmit
       - run: npm test
+      # Finds missing modules, which neither tsc nor Jest reports.
+      - run: npx expo export --platform android --platform ios

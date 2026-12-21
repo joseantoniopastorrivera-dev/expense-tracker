@@ -18,83 +18,22 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
-  actualizarLugarFavorito,
-  crearCategoria,
-  crearCuenta,
-  crearLugar,
-  eliminarCategoria,
-  eliminarCuenta,
-  eliminarLugar,
-  listarCategorias,
-  listarCuentas,
-  listarLugares,
-} from '../../src/services/catalogosService';
-import {
-  exportarCSV,
-  exportarDatabaseSQLite,
-} from '../../src/services/exportService';
-import {
-  crearRecurrente,
-  eliminarRecurrente,
-  listarRecurrentes,
-  toggleRecurrenteActivo,
-} from '../../src/services/recurrentesService';
+  categoriasService,
+  cuentasService,
+  exportService,
+  lugaresService,
+  mensajeDeError,
+  recurrentesService,
+  type RangoExportacionCSV,
+  type RecurrenteDetallado,
+} from '../../src/services';
+import type { Categoria, Cuenta, Lugar } from '../../src/models';
 import { formatCurrency } from '../../src/components/MovimientoItem';
 import { Colors, Radius, Spacing } from '../../src/theme/colors';
+import { parseImporte } from '../../src/utils/dinero';
+import { hoyISO, proximoDiaDelMes } from '../../src/utils/fechas';
 
 type SeccionCatalogo = 'cuentas' | 'categorias' | 'lugares' | 'recurrentes';
-
-interface CuentaItem {
-  id: number;
-  nombre: string;
-  saldo_inicial?: number;
-}
-
-interface CategoriaItem {
-  id: number;
-  nombre: string;
-  tipo: 'gasto' | 'ingreso';
-  padre_id?: number | null;
-}
-
-interface LugarItem {
-  id: number;
-  nombre: string;
-  es_favorito?: boolean | number;
-}
-
-interface RecurrenteItem {
-  id: number;
-  concepto: string;
-  tipo: 'gasto' | 'ingreso';
-  importe: number;
-  frecuencia: 'semanal' | 'mensual' | 'anual';
-  dia_ejecucion: number;
-  activo: boolean | number;
-  cuenta_nombre?: string;
-  categoria_nombre?: string;
-}
-
-function getDateRanges() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  const hoy = `${y}-${m}-${d}`;
-
-  // Inicio de semana (lunes)
-  const dayOfWeek = now.getDay() === 0 ? 6 : now.getDay() - 1;
-  const monday = new Date(now);
-  monday.setDate(now.getDate() - dayOfWeek);
-  const inicioSemana = `${monday.getFullYear()}-${String(
-    monday.getMonth() + 1
-  ).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
-
-  // Inicio de mes
-  const inicioMes = `${y}-${m}-01`;
-
-  return { hoy, inicioSemana, inicioMes };
-}
 
 export default function AjustesScreen() {
   const [loading, setLoading] = useState(true);
@@ -103,10 +42,10 @@ export default function AjustesScreen() {
     useState<SeccionCatalogo>('cuentas');
 
   // Datos de catálogos
-  const [cuentas, setCuentas] = useState<CuentaItem[]>([]);
-  const [categorias, setCategorias] = useState<CategoriaItem[]>([]);
-  const [lugares, setLugares] = useState<LugarItem[]>([]);
-  const [recurrentes, setRecurrentes] = useState<RecurrenteItem[]>([]);
+  const [cuentas, setCuentas] = useState<Cuenta[]>([]);
+  const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [lugares, setLugares] = useState<Lugar[]>([]);
+  const [recurrentes, setRecurrentes] = useState<RecurrenteDetallado[]>([]);
 
   // Formularios de creación rápida
   const [nuevaCuentaNombre, setNuevaCuentaNombre] = useState('');
@@ -130,10 +69,10 @@ export default function AjustesScreen() {
   const cargarCatalogos = useCallback(async () => {
     try {
       const [cts, cats, lugs, recs] = await Promise.all([
-        listarCuentas(),
-        listarCategorias(),
-        listarLugares(),
-        listarRecurrentes(),
+        cuentasService.listar(false),
+        categoriasService.listar(),
+        lugaresService.listar(),
+        recurrentesService.listar(),
       ]);
 
       setCuentas(cts);
@@ -146,17 +85,13 @@ export default function AjustesScreen() {
       );
       setRecurrentes(recs);
 
-      if (cts.length > 0 && !recCuentaId) setRecCuentaId(cts[0].id);
-      const catsGasto = cats.filter((c) => c.tipo === 'gasto');
-      if (catsGasto.length > 0 && !recCategoriaId) {
-        setRecCategoriaId(catsGasto[0].id);
-      }
+      setRecCuentaId((prev) => prev ?? cts.find((c) => c.activa)?.id ?? null);
     } catch (error) {
       console.error('Error cargando ajustes:', error);
     } finally {
       setLoading(false);
     }
-  }, [recCuentaId, recCategoriaId]);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -168,7 +103,7 @@ export default function AjustesScreen() {
   const handleExportDB = async () => {
     try {
       setExporting('db');
-      await exportarDatabaseSQLite();
+      await exportService.exportarBaseDeDatos();
     } catch (err) {
       console.error('Error exportando .db:', err);
       Alert.alert(
@@ -181,19 +116,11 @@ export default function AjustesScreen() {
   };
 
   const handleExportCSV = async (
-    rango: 'semana' | 'mes' | 'todo'
+    rango: Exclude<RangoExportacionCSV, 'personalizado'>
   ) => {
     try {
       setExporting(`csv-${rango}`);
-      const { hoy, inicioSemana, inicioMes } = getDateRanges();
-
-      if (rango === 'semana') {
-        await exportarCSV({ fechaInicio: inicioSemana, fechaFin: hoy });
-      } else if (rango === 'mes') {
-        await exportarCSV({ fechaInicio: inicioMes, fechaFin: hoy });
-      } else {
-        await exportarCSV({});
-      }
+      await exportService.exportarCSV({ rango });
     } catch (err) {
       console.error('Error exportando .csv:', err);
       Alert.alert(
@@ -206,69 +133,108 @@ export default function AjustesScreen() {
   };
 
   // --- ACCIONES CATÁLOGOS ---
+  const guardar = async (accion: () => Promise<unknown>, mensaje: string) => {
+    try {
+      await accion();
+    } catch (error) {
+      Alert.alert('No se pudo guardar', mensajeDeError(error, mensaje));
+    }
+    cargarCatalogos();
+  };
+
   const handleAddCuenta = async () => {
     const nombre = nuevaCuentaNombre.trim();
     if (!nombre) return;
-    const saldoInicial = parseFloat(nuevaCuentaSaldo.replace(',', '.')) || 0;
-    await crearCuenta({ nombre, saldo_inicial: saldoInicial });
-    setNuevaCuentaNombre('');
-    setNuevaCuentaSaldo('');
-    cargarCatalogos();
+    const saldoInicial = nuevaCuentaSaldo.trim() ? parseImporte(nuevaCuentaSaldo) : 0;
+    if (saldoInicial === null) {
+      Alert.alert('Saldo inválido', 'Introduce una cantidad, por ejemplo 1.234,56.');
+      return;
+    }
+    await guardar(async () => {
+      await cuentasService.crear({
+        nombre,
+        tipo: 'banco',
+        saldo_inicial: saldoInicial,
+        activa: 1,
+      });
+      setNuevaCuentaNombre('');
+      setNuevaCuentaSaldo('');
+    }, 'Comprueba que no exista otra cuenta con ese nombre.');
   };
 
   const handleAddCategoria = async () => {
     const nombre = nuevaCatNombre.trim();
     if (!nombre) return;
-    await crearCategoria({ nombre, tipo: nuevaCatTipo });
-    setNuevaCatNombre('');
-    cargarCatalogos();
+    await guardar(async () => {
+      await categoriasService.crear({
+        nombre,
+        tipo: nuevaCatTipo,
+        padre_id: null,
+        icono: null,
+        color: null,
+      });
+      setNuevaCatNombre('');
+    }, 'Inténtalo de nuevo.');
   };
 
   const handleAddLugar = async () => {
     const nombre = nuevoLugarNombre.trim();
     if (!nombre) return;
-    await crearLugar({ nombre, es_favorito: nuevoLugarFav });
-    setNuevoLugarNombre('');
-    cargarCatalogos();
+    await guardar(async () => {
+      await lugaresService.crear({
+        nombre,
+        categoria_id: null,
+        es_favorito: nuevoLugarFav ? 1 : 0,
+        notas: null,
+      });
+      setNuevoLugarNombre('');
+    }, 'Comprueba que no exista otro sitio con ese nombre.');
   };
 
-  const handleToggleFavorito = async (lugar: LugarItem) => {
-    await actualizarLugarFavorito(lugar.id, !Boolean(lugar.es_favorito));
-    cargarCatalogos();
-  };
+  const handleToggleFavorito = (lugar: Lugar) =>
+    guardar(() => lugaresService.alternarFavorito(lugar.id), 'Inténtalo de nuevo.');
 
   const handleAddRecurrente = async () => {
     const concepto = recConcepto.trim();
-    const importe = parseFloat(recImporte.replace(',', '.'));
-    const dia = Math.min(28, Math.max(1, parseInt(recDia, 10) || 1));
+    const importe = parseImporte(recImporte);
+    const dia = Number(recDia);
 
-    if (!concepto || isNaN(importe) || importe <= 0 || !recCuentaId) {
+    if (!concepto || importe === null || importe <= 0 || !recCuentaId) {
       Alert.alert(
         'Datos incompletos',
         'Indica concepto, importe válido y cuenta.'
       );
       return;
     }
+    if (!Number.isInteger(dia) || dia < 1 || dia > 31) {
+      Alert.alert('Día inválido', 'Indica un día del 1 al 31.');
+      return;
+    }
 
-    await crearRecurrente({
-      concepto,
-      tipo: recTipo,
-      importe,
-      frecuencia: 'mensual',
-      dia_ejecucion: dia,
-      cuenta_id: recCuentaId,
-      categoria_id: recCategoriaId,
-    });
-
-    setRecConcepto('');
-    setRecImporte('');
-    cargarCatalogos();
+    await guardar(async () => {
+      await recurrentesService.crear({
+        concepto,
+        tipo: recTipo,
+        importe,
+        cuenta_id: recCuentaId,
+        cuenta_destino_id: null,
+        categoria_id: recCategoriaId,
+        frecuencia: 'mensual',
+        dia_ejecucion: dia,
+        proxima_fecha: proximoDiaDelMes(dia, hoyISO()),
+        activa: 1,
+      });
+      // The first date can be today
+      await recurrentesService.procesarVencidos();
+      setRecConcepto('');
+      setRecImporte('');
+    }, 'Inténtalo de nuevo.');
   };
 
   const confirmarBorrado = (titulo: string, onConfirm: () => Promise<void>) => {
     Alert.alert(
       `Eliminar ${titulo}`,
-      'Si tiene movimientos asociados podría no permitirse o quedar sin referencia.',
+      'Esta acción no se puede deshacer.',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
@@ -278,10 +244,10 @@ export default function AjustesScreen() {
             try {
               await onConfirm();
               cargarCatalogos();
-            } catch (e) {
+            } catch (error) {
               Alert.alert(
                 'No se pudo eliminar',
-                'Asegúrate de que no existan movimientos vinculados.'
+                mensajeDeError(error, 'Inténtalo de nuevo.')
               );
             }
           },
@@ -361,9 +327,9 @@ export default function AjustesScreen() {
             <View style={styles.csvRow}>
               {(
                 [
-                  { key: 'semana', label: 'Esta semana' },
-                  { key: 'mes', label: 'Este mes' },
-                  { key: 'todo', label: 'Histórico' },
+                  { key: 'semanal', label: 'Esta semana' },
+                  { key: 'mensual', label: 'Este mes' },
+                  { key: 'historico', label: 'Histórico' },
                 ] as const
               ).map((btn) => (
                 <Pressable
@@ -469,18 +435,39 @@ export default function AjustesScreen() {
                       />
                       <Text style={styles.rowTitle}>{c.nombre}</Text>
                     </View>
-                    <Pressable
-                      onPress={() =>
-                        confirmarBorrado(c.nombre, () => eliminarCuenta(c.id))
-                      }
-                      hitSlop={8}
-                    >
-                      <Ionicons
-                        name="trash-outline"
-                        size={18}
-                        color={Colors.pomegranate}
+                    <View style={styles.recActions}>
+                      <Switch
+                        accessibilityLabel={`Cuenta ${c.nombre} activa`}
+                        value={Boolean(c.activa)}
+                        onValueChange={(val) =>
+                          guardar(
+                            () => cuentasService.actualizar(c.id, { activa: val ? 1 : 0 }),
+                            'Inténtalo de nuevo.'
+                          )
+                        }
+                        trackColor={{
+                          false: Colors.border,
+                          true: Colors.emerald,
+                        }}
+                        thumbColor={
+                          Platform.OS === 'android' ? Colors.white : undefined
+                        }
                       />
-                    </Pressable>
+                      <Pressable
+                        onPress={() =>
+                          confirmarBorrado(c.nombre, () =>
+                            cuentasService.eliminar(c.id)
+                          )
+                        }
+                        hitSlop={8}
+                      >
+                        <Ionicons
+                          name="trash-outline"
+                          size={18}
+                          color={Colors.pomegranate}
+                        />
+                      </Pressable>
+                    </View>
                   </View>
                 ))}
               </View>
@@ -550,7 +537,7 @@ export default function AjustesScreen() {
                     <Pressable
                       onPress={() =>
                         confirmarBorrado(cat.nombre, () =>
-                          eliminarCategoria(cat.id)
+                          categoriasService.eliminar(cat.id)
                         )
                       }
                       hitSlop={8}
@@ -613,7 +600,7 @@ export default function AjustesScreen() {
                       <Pressable
                         onPress={() =>
                           confirmarBorrado(lug.nombre, () =>
-                            eliminarLugar(lug.id)
+                            lugaresService.eliminar(lug.id)
                           )
                         }
                         hitSlop={8}
@@ -646,7 +633,10 @@ export default function AjustesScreen() {
                               : Colors.emeraldDark,
                         },
                       ]}
-                      onPress={() => setRecTipo(t)}
+                      onPress={() => {
+                        setRecTipo(t);
+                        setRecCategoriaId(null);
+                      }}
                     >
                       <Text
                         style={[
@@ -678,6 +668,54 @@ export default function AjustesScreen() {
                   />
                 </View>
 
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.tabsRow}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  {cuentas
+                    .filter((c) => c.activa)
+                    .map((opcion) => {
+                    const active = recCuentaId === opcion.id;
+                    return (
+                      <Pressable
+                        key={opcion.id}
+                        style={[styles.catTab, active && styles.catTabActive]}
+                        onPress={() => setRecCuentaId(opcion.id)}
+                      >
+                        <Text style={[styles.catTabText, active && styles.catTabTextActive]}>
+                          {opcion.nombre}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.tabsRow}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  {categorias
+                    .filter((c) => c.tipo === recTipo)
+                    .map((opcion) => {
+                    const active = recCategoriaId === opcion.id;
+                    return (
+                      <Pressable
+                        key={opcion.id}
+                        style={[styles.catTab, active && styles.catTabActive]}
+                        onPress={() => setRecCategoriaId(active ? null : opcion.id)}
+                      >
+                        <Text style={[styles.catTabText, active && styles.catTabTextActive]}>
+                          {opcion.nombre}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+
                 <View style={styles.inlineForm}>
                   <View style={styles.dayInputBox}>
                     <Text style={styles.dayLabel}>Día mes:</Text>
@@ -700,7 +738,7 @@ export default function AjustesScreen() {
                 </View>
 
                 {recurrentes.map((rec) => {
-                  const activo = Boolean(rec.activo);
+                  const activo = Boolean(rec.activa);
                   return (
                     <View key={rec.id} style={styles.listRow}>
                       <View style={{ flex: 1, gap: 2 }}>
@@ -725,10 +763,12 @@ export default function AjustesScreen() {
                       <View style={styles.recActions}>
                         <Switch
                           value={activo}
-                          onValueChange={async (val) => {
-                            await toggleRecurrenteActivo(rec.id, val);
-                            cargarCatalogos();
-                          }}
+                          onValueChange={() =>
+                            guardar(
+                              () => recurrentesService.alternarActiva(rec.id),
+                              'Inténtalo de nuevo.'
+                            )
+                          }
                           trackColor={{
                             false: Colors.border,
                             true: Colors.emerald,
@@ -740,7 +780,7 @@ export default function AjustesScreen() {
                         <Pressable
                           onPress={() =>
                             confirmarBorrado(rec.concepto, () =>
-                              eliminarRecurrente(rec.id)
+                              recurrentesService.eliminar(rec.id)
                             )
                           }
                           hitSlop={8}

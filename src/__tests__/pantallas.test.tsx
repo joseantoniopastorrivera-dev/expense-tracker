@@ -1,0 +1,253 @@
+import React from 'react';
+import { Alert, AppState, Pressable, Switch, Text } from 'react-native';
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
+
+import RootLayout from '../../app/_layout';
+import AjustesScreen from '../../app/(tabs)/ajustes';
+import HistorialScreen from '../../app/(tabs)/historial';
+import InicioScreen from '../../app/(tabs)/index';
+import NuevoMovimientoScreen from '../../app/nuevo';
+import { closeDatabase } from '../db/database';
+import {
+  categoriasService,
+  cuentasService,
+  etiquetasService,
+  movimientosService,
+  recurrentesService,
+  type MovimientoInput,
+} from '../services';
+import { hoyISO } from '../utils/fechas';
+
+// The first render also loads React Native, which is slow in CI.
+jest.setTimeout(30_000);
+
+const mockParams: { id?: string } = {};
+const mockBack = jest.fn();
+
+jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('expo-router', () => {
+  const { useEffect } = jest.requireActual<typeof import('react')>('react');
+  return {
+    Stack: Object.assign(() => null, { Screen: () => null }),
+    useFocusEffect: (efecto: () => void) => useEffect(efecto, [efecto]),
+    useLocalSearchParams: () => mockParams,
+    useRouter: () => ({ back: mockBack, push: jest.fn() }),
+  };
+});
+
+const gasto: MovimientoInput = {
+  tipo: 'gasto',
+  importe: 1000,
+  fecha: hoyISO(),
+  hora: null,
+  estado: 'pagado',
+  cuenta_id: 1,
+  cuenta_destino_id: null,
+  categoria_id: null,
+  lugar_id: null,
+  nota: null,
+  recurrente_id: null,
+};
+
+let pantalla: ReactTestRenderer;
+
+// Lets the pending promises of the services and their state updates finish.
+const esperar = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  });
+
+async function abrir(elemento: React.ReactElement) {
+  await act(async () => {
+    pantalla = create(elemento);
+  });
+  await esperar();
+}
+
+const contenido = (nodo: ReactTestInstance): string =>
+  nodo.children.map((hijo) => (typeof hijo === 'string' ? hijo : contenido(hijo))).join('');
+
+const textos = () => pantalla.root.findAllByType(Text).map(contenido);
+
+async function pulsar(texto: string) {
+  const boton = pantalla.root
+    .findAllByType(Pressable)
+    .find((p) => p.findAllByType(Text).some((t) => contenido(t) === texto));
+  if (!boton) throw new Error(`No button with the text "${texto}"`);
+  await act(async () => boton.props.onPress());
+  await esperar();
+}
+
+const campo = (placeholder: string) =>
+  pantalla.root.findAll((nodo) => nodo.props.placeholder === placeholder)[0];
+
+async function escribirEn(placeholder: string, valor: string) {
+  await act(async () => campo(placeholder).props.onChangeText(valor));
+}
+
+beforeEach(() => {
+  delete mockParams.id;
+  mockBack.mockClear();
+  jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+});
+
+afterEach(async () => {
+  await act(async () => pantalla.unmount());
+  jest.restoreAllMocks();
+  await closeDatabase();
+});
+
+describe('new transaction', () => {
+  it('R-008: saves 1.234,56 as 1,234.56 €', async () => {
+    await abrir(<NuevoMovimientoScreen />);
+    await escribirEn('0,00', '1.234,56');
+    await pulsar('Alimentación');
+    await pulsar('Guardar');
+
+    expect(await movimientosService.listar()).toMatchObject([
+      { importe: 123456, categoria_nombre: 'Alimentación', fecha: hoyISO() },
+    ]);
+    expect(mockBack).toHaveBeenCalled();
+  });
+
+  it('R-008: warns about an unreadable amount and saves nothing', async () => {
+    await abrir(<NuevoMovimientoScreen />);
+    await escribirEn('0,00', '12abc');
+    await pulsar('Alimentación');
+    await pulsar('Guardar');
+
+    expect(Alert.alert).toHaveBeenCalledWith('Importe inválido', expect.any(String));
+    expect(await movimientosService.listar()).toEqual([]);
+  });
+
+  it('R-016: shows the reason when the date does not exist', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    await abrir(<NuevoMovimientoScreen />);
+    await escribirEn('0,00', '10');
+    await escribirEn('YYYY-MM-DD', '2026-02-31');
+    await pulsar('Alimentación');
+    await pulsar('Guardar');
+
+    expect(Alert.alert).toHaveBeenCalledWith('Error', expect.stringContaining('La fecha no existe'));
+  });
+
+  it('saves a transfer to the other account', async () => {
+    await abrir(<NuevoMovimientoScreen />);
+    await escribirEn('0,00', '50');
+    await pulsar('Transferencia');
+    await pulsar('Guardar');
+
+    const saldos = await movimientosService.obtenerSaldosCuentas();
+    expect(saldos.map((s) => s.saldo_actual)).toEqual([-5000, 5000, 0]);
+  });
+
+  it('R-001: loads a transaction, edits it and keeps its tags', async () => {
+    const [categoria] = await categoriasService.listar('gasto');
+    const [etiqueta] = await etiquetasService.listar();
+    const id = await movimientosService.crear({
+      ...gasto,
+      categoria_id: categoria.id,
+      etiquetaIds: [etiqueta.id],
+    });
+    mockParams.id = String(id);
+
+    await abrir(<NuevoMovimientoScreen />);
+    expect(campo('0,00').props.value).toBe('10,00');
+    await escribirEn('0,00', '12,5');
+    await pulsar('Guardar');
+
+    expect(await movimientosService.obtenerPorId(id)).toMatchObject({
+      importe: 1250,
+      etiquetas: [etiqueta],
+    });
+  });
+
+  it('R-021: creates a tag and selects it', async () => {
+    await abrir(<NuevoMovimientoScreen />);
+    await escribirEn('Nueva etiqueta (ej. viaje)', 'Viaje');
+    await act(async () => campo('Nueva etiqueta (ej. viaje)').props.onSubmitEditing());
+    await esperar();
+    await escribirEn('0,00', '10');
+    await pulsar('Alimentación');
+    await pulsar('Guardar');
+
+    expect((await movimientosService.listar())[0].etiquetas).toMatchObject([{ nombre: 'Viaje' }]);
+  });
+});
+
+it('R-013, R-019: home shows balances in euros and the pending count', async () => {
+  await movimientosService.crear({ ...gasto, tipo: 'ingreso', importe: 123456 });
+  await movimientosService.crear({ ...gasto, estado: 'pendiente' });
+  await cuentasService.desactivar(1);
+  await abrir(<InicioScreen />);
+
+  // The total and the card of the deactivated account show the same amount
+  expect(textos().filter((t) => /^1\.?234,56 €$/.test(t)).length).toBeGreaterThanOrEqual(2);
+  expect(textos()).toContain('Tienes 1 movimiento(s) pendiente(s)');
+  expect(textos()).toContain('-0,00 €');
+});
+
+it('R-019, R-022: history gives pending totals apart and searches without accents', async () => {
+  await movimientosService.crear({ ...gasto, nota: 'Café' });
+  await movimientosService.crear({ ...gasto, nota: 'Cafetera', importe: 2500, estado: 'pendiente' });
+  await movimientosService.crear({ ...gasto, nota: 'Pan' });
+  await abrir(<HistorialScreen />);
+  expect(textos()).toContain('3 registros');
+
+  await escribirEn('Buscar nota, lugar, categoría...', 'cafe');
+  await esperar();
+
+  expect(textos()).toContain('2 registros');
+  expect(textos()).toContain('-10,00 €');
+  expect(textos()).toContain('Pendiente, sin contar arriba: +0,00 € | -25,00 €');
+});
+
+describe('settings', () => {
+  it('deactivates an account', async () => {
+    await abrir(<AjustesScreen />);
+    const interruptor = pantalla.root
+      .findAllByType(Switch)
+      .find((s) => s.props.accessibilityLabel === 'Cuenta Efectivo activa');
+    await act(async () => interruptor?.props.onValueChange(false));
+    await esperar();
+
+    expect((await cuentasService.listar()).map((c) => c.nombre)).not.toContain('Efectivo');
+    expect(textos()).toContain('Efectivo');
+  });
+
+  it('R-020: creates a monthly income on day 31 with its category', async () => {
+    await abrir(<AjustesScreen />);
+    await pulsar('Recurrentes (0)');
+    await pulsar('Ingreso fijo');
+    await pulsar('Nómina');
+    await escribirEn('Concepto (ej. Gimnasio, Nómina)', 'Sueldo');
+    await escribirEn('Importe €', '1.500');
+    const [dia] = pantalla.root.findAll((nodo) => nodo.props.maxLength === 2);
+    await act(async () => dia.props.onChangeText('31'));
+    await pulsar('Añadir mensual');
+
+    expect(await recurrentesService.listar()).toMatchObject([
+      { concepto: 'Sueldo', importe: 150000, dia_ejecucion: 31, categoria_nombre: 'Nómina' },
+    ]);
+    expect(textos()).toContain('Recurrentes (1)');
+  });
+});
+
+it('R-027: runs the due rules when the app returns to the foreground', async () => {
+  const escuchar = jest.spyOn(AppState, 'addEventListener');
+  await abrir(<RootLayout />);
+  await recurrentesService.crear({
+    ...gasto,
+    concepto: 'Gimnasio',
+    frecuencia: 'mensual',
+    dia_ejecucion: 1,
+    proxima_fecha: hoyISO(),
+    activa: 1,
+  });
+
+  const alCambiar = escuchar.mock.lastCall?.[1];
+  await act(async () => alCambiar?.('active'));
+  await esperar();
+
+  expect(await movimientosService.listar()).toHaveLength(1);
+});

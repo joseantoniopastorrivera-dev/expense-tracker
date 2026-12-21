@@ -18,28 +18,15 @@ import {
   MovimientoItem,
   MovimientoListado,
 } from '../../src/components/MovimientoItem';
-import {
-  listarMovimientos,
-  obtenerResumenMensual,
-  obtenerSaldosCuentas,
-} from '../../src/services/movimientosService';
+import { useMovimientosGenerados } from '../../src/hooks/useMovimientosGenerados';
+import { movimientosService, type SaldoCuenta } from '../../src/services';
 import { Colors, Radius, Spacing } from '../../src/theme/colors';
-
-interface SaldoCuenta {
-  id: number;
-  nombre: string;
-  saldo: number;
-}
+import { hoyISO, rangoMes } from '../../src/utils/fechas';
 
 interface ResumenMes {
   ingresos: number;
   gastos: number;
-  pendientes_count?: number;
-}
-
-function getCurrentMonthPrefix(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  pendientes: number;
 }
 
 export default function InicioScreen() {
@@ -51,7 +38,7 @@ export default function InicioScreen() {
   const [resumenMes, setResumenMes] = useState<ResumenMes>({
     ingresos: 0,
     gastos: 0,
-    pendientes_count: 0,
+    pendientes: 0,
   });
   const [ultimosMovimientos, setUltimosMovimientos] = useState<
     MovimientoListado[]
@@ -59,15 +46,21 @@ export default function InicioScreen() {
 
   const cargarDatos = useCallback(async () => {
     try {
-      const mesActual = getCurrentMonthPrefix();
-      const [cuentasData, resumenData, movsData] = await Promise.all([
-        obtenerSaldosCuentas(),
-        obtenerResumenMensual(mesActual),
-        listarMovimientos({ limite: 8 }),
+      const mesActual = hoyISO().slice(0, 7);
+      const [cuentasData, resumenData, pendientesData, movsData] = await Promise.all([
+        movimientosService.obtenerSaldosCuentas(),
+        movimientosService.obtenerResumenFiltrado(rangoMes(mesActual)),
+        // Of any month, like the list that the banner opens
+        movimientosService.obtenerResumenFiltrado({ estado: 'pendiente' }),
+        movimientosService.listar({ limite: 8 }),
       ]);
 
       setSaldosCuentas(cuentasData);
-      setResumenMes(resumenData);
+      setResumenMes({
+        ingresos: resumenData.totalIngresos,
+        gastos: resumenData.totalGastos,
+        pendientes: pendientesData.registrosPendientes,
+      });
       setUltimosMovimientos(movsData);
     } catch (error) {
       console.error('Error cargando pantalla Inicio:', error);
@@ -83,12 +76,14 @@ export default function InicioScreen() {
     }, [cargarDatos])
   );
 
+  useMovimientosGenerados(cargarDatos);
+
   const onRefresh = () => {
     setRefreshing(true);
     cargarDatos();
   };
 
-  const balanceTotal = saldosCuentas.reduce((acc, c) => acc + c.saldo, 0);
+  const balanceTotal = saldosCuentas.reduce((acc, c) => acc + c.saldo_actual, 0);
   const netoMes = resumenMes.ingresos - resumenMes.gastos;
 
   if (loading) {
@@ -165,7 +160,7 @@ export default function InicioScreen() {
               contentContainerStyle={styles.accountsRow}
             >
               {saldosCuentas.map((cuenta) => (
-                <View key={cuenta.id} style={styles.accountCard}>
+                <View key={cuenta.cuenta_id} style={styles.accountCard}>
                   <View style={styles.accountIconBox}>
                     <Ionicons
                       name="wallet-outline"
@@ -179,10 +174,10 @@ export default function InicioScreen() {
                   <Text
                     style={[
                       styles.accountBalance,
-                      cuenta.saldo < 0 && { color: Colors.pomegranate },
+                      cuenta.saldo_actual < 0 && { color: Colors.pomegranate },
                     ]}
                   >
-                    {formatCurrency(cuenta.saldo)}
+                    {formatCurrency(cuenta.saldo_actual)}
                   </Text>
                 </View>
               ))}
@@ -223,7 +218,7 @@ export default function InicioScreen() {
             </View>
           </View>
 
-          {Boolean(resumenMes.pendientes_count && resumenMes.pendientes_count > 0) && (
+          {resumenMes.pendientes > 0 && (
             <Pressable
               style={styles.pendingBanner}
               onPress={() =>
@@ -236,7 +231,7 @@ export default function InicioScreen() {
               <View style={styles.pendingBannerLeft}>
                 <Ionicons name="time" size={18} color={Colors.warning} />
                 <Text style={styles.pendingBannerText}>
-                  Tienes {resumenMes.pendientes_count} movimiento(s) pendiente(s)
+                  Tienes {resumenMes.pendientes} movimiento(s) pendiente(s)
                 </Text>
               </View>
               <Ionicons

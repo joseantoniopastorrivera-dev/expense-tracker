@@ -17,51 +17,28 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
-  crearLugar,
-  listarCategorias,
-  listarCuentas,
-  listarEtiquetas,
-  listarLugares,
-} from '../src/services/catalogosService';
-import {
-  actualizarMovimiento,
-  crearMovimiento,
-  obtenerMovimientoPorId,
-} from '../src/services/movimientosService';
+  categoriasService,
+  cuentasService,
+  etiquetasService,
+  lugaresService,
+  mensajeDeError,
+  movimientosService,
+} from '../src/services';
 import {
   FechaHoraInput,
   getCurrentTimeHHMM,
 } from '../src/components/FechaHoraInput';
 import { LugarItem, LugarSelector } from '../src/components/LugarSelector';
 import { Colors, Radius, Spacing } from '../src/theme/colors';
-
-type TipoMovimiento = 'gasto' | 'ingreso' | 'transferencia';
-type EstadoMovimiento = 'pagado' | 'pendiente';
-
-interface CuentaOption {
-  id: number;
-  nombre: string;
-  saldo_actual?: number;
-}
-
-interface CategoriaOption {
-  id: number;
-  nombre: string;
-  tipo: 'gasto' | 'ingreso';
-  padre_id?: number | null;
-}
-
-interface EtiquetaOption {
-  id: number;
-  nombre: string;
-}
-
-function getTodayISO(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
-    now.getDate()
-  ).padStart(2, '0')}`;
-}
+import type {
+  Categoria,
+  Cuenta,
+  EstadoMovimiento,
+  Etiqueta,
+  TipoMovimiento,
+} from '../src/models';
+import { importeEditable, parseImporte } from '../src/utils/dinero';
+import { hoyISO } from '../src/utils/fechas';
 
 export default function NuevoMovimientoScreen() {
   const router = useRouter();
@@ -72,10 +49,10 @@ export default function NuevoMovimientoScreen() {
   const [saving, setSaving] = useState(false);
 
   // Catálogos
-  const [cuentas, setCuentas] = useState<CuentaOption[]>([]);
-  const [categorias, setCategorias] = useState<CategoriaOption[]>([]);
+  const [cuentas, setCuentas] = useState<Cuenta[]>([]);
+  const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [lugares, setLugares] = useState<LugarItem[]>([]);
-  const [etiquetas, setEtiquetas] = useState<EtiquetaOption[]>([]);
+  const [etiquetas, setEtiquetas] = useState<Etiqueta[]>([]);
 
   // Campos del formulario
   const [tipo, setTipo] = useState<TipoMovimiento>('gasto');
@@ -85,11 +62,12 @@ export default function NuevoMovimientoScreen() {
   const [categoriaPadreId, setCategoriaPadreId] = useState<number | null>(null);
   const [subcategoriaId, setSubcategoriaId] = useState<number | null>(null);
   const [lugarId, setLugarId] = useState<number | null>(null);
-  const [fecha, setFecha] = useState<string>(getTodayISO());
+  const [fecha, setFecha] = useState<string>(hoyISO());
   const [incluirHora, setIncluirHora] = useState<boolean>(false);
   const [hora, setHora] = useState<string>(getCurrentTimeHHMM());
   const [estado, setEstado] = useState<EstadoMovimiento>('pagado');
   const [etiquetasIds, setEtiquetasIds] = useState<number[]>([]);
+  const [nuevaEtiqueta, setNuevaEtiqueta] = useState('');
   const [nota, setNota] = useState('');
 
   useEffect(() => {
@@ -98,10 +76,10 @@ export default function NuevoMovimientoScreen() {
     async function loadData() {
       try {
         const [cts, cats, lugs, etqs] = await Promise.all([
-          listarCuentas(),
-          listarCategorias(),
-          listarLugares(),
-          listarEtiquetas(),
+          cuentasService.listar(),
+          categoriasService.listar(),
+          lugaresService.listar(),
+          etiquetasService.listar(),
         ]);
 
         if (!active) return;
@@ -117,12 +95,12 @@ export default function NuevoMovimientoScreen() {
 
         // Si venimos en modo edición desde Historial
         if (editId) {
-          const mov = await obtenerMovimientoPorId(editId);
+          const mov = await movimientosService.obtenerPorId(editId);
           if (mov && active) {
             setTipo(mov.tipo);
-            setImporteStr(String(mov.importe));
+            setImporteStr(importeEditable(mov.importe));
             setCuentaId(mov.cuenta_id);
-            setCuentaDestinoId(mov.cuenta_destino_id ?? null);
+            setCuentaDestinoId(mov.cuenta_destino_id);
 
             if (mov.categoria_id) {
               const catObj = cats.find((c) => c.id === mov.categoria_id);
@@ -135,14 +113,14 @@ export default function NuevoMovimientoScreen() {
               }
             }
 
-            setLugarId(mov.lugar_id ?? null);
+            setLugarId(mov.lugar_id);
             setFecha(mov.fecha);
             if (mov.hora) {
               setIncluirHora(true);
               setHora(mov.hora);
             }
-            setEstado(mov.estado ?? 'pagado');
-            setEtiquetasIds(mov.etiquetas_ids ?? []);
+            setEstado(mov.estado);
+            setEtiquetasIds(mov.etiquetas.map((e) => e.id));
             setNota(mov.nota ?? '');
           }
         }
@@ -188,9 +166,27 @@ export default function NuevoMovimientoScreen() {
   };
 
   const handleCreateLugar = async (nombre: string, esFavorito: boolean) => {
-    const nuevo = await crearLugar({ nombre, es_favorito: esFavorito });
+    const id = await lugaresService.crear({
+      nombre,
+      categoria_id: null,
+      es_favorito: esFavorito ? 1 : 0,
+      notas: null,
+    });
+    const nuevo: LugarItem = { id, nombre, es_favorito: esFavorito };
     setLugares((prev) => [nuevo, ...prev]);
     return nuevo;
+  };
+
+  const handleCrearEtiqueta = async () => {
+    if (!nuevaEtiqueta.trim()) return;
+    try {
+      const etiqueta = await etiquetasService.obtenerOCrear(nuevaEtiqueta);
+      setEtiquetas(await etiquetasService.listar());
+      setEtiquetasIds((prev) => (prev.includes(etiqueta.id) ? prev : [...prev, etiqueta.id]));
+      setNuevaEtiqueta('');
+    } catch (err) {
+      Alert.alert('Error', mensajeDeError(err, 'No se pudo añadir la etiqueta.'));
+    }
   };
 
   const accentColor =
@@ -201,9 +197,9 @@ export default function NuevoMovimientoScreen() {
       : Colors.transfer;
 
   const handleGuardar = async () => {
-    const importeNum = parseFloat(importeStr.replace(',', '.'));
-    if (isNaN(importeNum) || importeNum <= 0) {
-      Alert.alert('Importe inválido', 'Introduce una cantidad mayor que 0.');
+    const importe = parseImporte(importeStr);
+    if (importe === null || importe <= 0) {
+      Alert.alert('Importe inválido', 'Introduce una cantidad mayor que 0, por ejemplo 1.234,56.');
       return;
     }
 
@@ -212,55 +208,37 @@ export default function NuevoMovimientoScreen() {
       return;
     }
 
-    if (tipo === 'transferencia') {
-      if (!cuentaDestinoId || cuentaDestinoId === cuentaId) {
-        Alert.alert(
-          'Cuenta destino inválida',
-          'Selecciona una cuenta destino distinta a la de origen.'
-        );
-        return;
-      }
-    } else if (!categoriaPadreId) {
+    // The service checks the rest: target account, category type, date and time
+    if (tipo !== 'transferencia' && !categoriaPadreId) {
       Alert.alert('Categoría requerida', 'Selecciona una categoría.');
-      return;
-    }
-
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
-      Alert.alert('Fecha inválida', 'Usa el formato AAAA-MM-DD.');
-      return;
-    }
-
-    if (incluirHora && !/^\d{2}:\d{2}$/.test(hora)) {
-      Alert.alert('Hora inválida', 'Usa el formato HH:MM (ej. 14:30).');
       return;
     }
 
     const payload = {
       tipo,
-      importe: importeNum,
+      importe,
       cuenta_id: cuentaId,
-      cuenta_destino_id: tipo === 'transferencia' ? cuentaDestinoId : null,
-      categoria_id:
-        tipo === 'transferencia' ? null : subcategoriaId ?? categoriaPadreId,
+      cuenta_destino_id: cuentaDestinoId,
+      categoria_id: subcategoriaId ?? categoriaPadreId,
       lugar_id: lugarId,
       fecha,
       hora: incluirHora ? hora : null,
       estado,
-      etiquetas_ids: etiquetasIds,
-      nota: nota.trim() || null,
+      etiquetaIds: etiquetasIds,
+      nota,
     };
 
     try {
       setSaving(true);
       if (editId) {
-        await actualizarMovimiento(editId, payload);
+        await movimientosService.actualizar(editId, payload);
       } else {
-        await crearMovimiento(payload);
+        await movimientosService.crear({ ...payload, recurrente_id: null });
       }
       router.back();
     } catch (err) {
       console.error('Error guardando movimiento:', err);
-      Alert.alert('Error', 'No se pudo guardar el movimiento.');
+      Alert.alert('Error', mensajeDeError(err, 'No se pudo guardar el movimiento.'));
     } finally {
       setSaving(false);
     }
@@ -577,35 +555,51 @@ export default function NuevoMovimientoScreen() {
           </View>
 
           {/* Etiquetas */}
-          {etiquetas.length > 0 && (
-            <View style={styles.section}>
-              <Text style={styles.sectionLabel}>Etiquetas</Text>
-              <View style={styles.wrapGrid}>
-                {etiquetas.map((etq) => {
-                  const selected = etiquetasIds.includes(etq.id);
-                  return (
-                    <Pressable
-                      key={etq.id}
+          <View style={styles.section}>
+            <Text style={styles.sectionLabel}>Etiquetas</Text>
+            <View style={styles.wrapGrid}>
+              {etiquetas.map((etq) => {
+                const selected = etiquetasIds.includes(etq.id);
+                return (
+                  <Pressable
+                    key={etq.id}
+                    style={[
+                      styles.tagPill,
+                      selected && styles.tagPillSelected,
+                    ]}
+                    onPress={() => toggleEtiqueta(etq.id)}
+                  >
+                    <Text
                       style={[
-                        styles.tagPill,
-                        selected && styles.tagPillSelected,
+                        styles.tagText,
+                        selected && styles.tagTextSelected,
                       ]}
-                      onPress={() => toggleEtiqueta(etq.id)}
                     >
-                      <Text
-                        style={[
-                          styles.tagText,
-                          selected && styles.tagTextSelected,
-                        ]}
-                      >
-                        #{etq.nombre}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+                      #{etq.nombre}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
-          )}
+            <View style={styles.addTagRow}>
+              <TextInput
+                style={styles.addTagInput}
+                value={nuevaEtiqueta}
+                onChangeText={setNuevaEtiqueta}
+                placeholder="Nueva etiqueta (ej. viaje)"
+                placeholderTextColor={Colors.textMuted}
+                onSubmitEditing={handleCrearEtiqueta}
+              />
+              <Pressable
+                style={styles.addTagBtn}
+                onPress={handleCrearEtiqueta}
+                accessibilityRole="button"
+                accessibilityLabel="Añadir etiqueta"
+              >
+                <Ionicons name="add" size={20} color={Colors.textPrimary} />
+              </Pressable>
+            </View>
+          </View>
 
           {/* Nota */}
           <View style={styles.section}>
@@ -845,6 +839,28 @@ const styles = StyleSheet.create({
   tagTextSelected: {
     color: Colors.emeraldDark,
     fontWeight: '700',
+  },
+  addTagRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  addTagInput: {
+    flex: 1,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 14,
+    color: Colors.textPrimary,
+  },
+  addTagBtn: {
+    width: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.surfaceAlt,
+    borderRadius: Radius.md,
   },
   notaInput: {
     backgroundColor: Colors.surface,

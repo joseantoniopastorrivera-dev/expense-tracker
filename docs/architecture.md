@@ -26,6 +26,7 @@ src/
   db/                    Connection, schema, seed data and the Metabase view
   models/                Domain types
   services/              Business logic: catalogues, transactions, recurring rules, export
+  hooks/                 Reload of the screens when recurring rules create transactions
   utils/                 Pure functions: amounts, dates and text
   components/            Reusable UI: place selector, date and time input, transaction row
   theme/                 Colours, radii and spacing
@@ -62,6 +63,6 @@ Defined in `src/db/schema.ts`. Tables store amounts as integer euro cents; the `
 - **Income and expense totals:** count paid transactions only and give the pending ones apart.
 - **Writes:** `enCola()` in `src/db/database.ts` runs them one at a time, because `expo-sqlite` shares one connection between overlapping transactions.
 - **Deletions:** the services refuse to delete an account or a category in use.
-- **Recurring rules:** on app start, every active rule with `proxima_fecha` on or before today creates its transactions, and `proxima_fecha` moves to the next date. After a short month, monthly and yearly rules return to `dia_ejecucion`. A resumed rule skips the dates it missed while paused.
+- **Recurring rules:** on app start and on return to the foreground, every active rule with `proxima_fecha` on or before today creates its transactions, and `proxima_fecha` moves to the next date. After a short month, monthly and yearly rules return to `dia_ejecucion`. A resumed rule skips the dates it missed while paused.
 - **Trusted places:** the place selector lists favourites (`es_favorito = 1`) first and can create a new place on the spot.
 - **Export:** the `.db` export uses `VACUUM INTO`, which writes one self-contained file. The `.csv` export covers the current week (from Monday), the current month, the full history or a custom range.

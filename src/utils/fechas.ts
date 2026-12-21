@@ -12,6 +12,11 @@ export function hoyISO(): string {
   return aFechaISO(new Date());
 }
 
+/** Filter that covers a YYYY-MM month. Dates compare as text, so day 31 fits any month. */
+export function rangoMes(mes: string): { fechaDesde: string; fechaHasta: string } {
+  return { fechaDesde: `${mes}-01`, fechaHasta: `${mes}-31` };
+}
+
 function partes(fecha: string): [anio: number, mes: number, dia: number] {
   const [anio, mes, dia] = fecha.split('-').map(Number);
   return [anio, mes, dia];

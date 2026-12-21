@@ -21,18 +21,19 @@ import {
   MovimientoItem,
   MovimientoListado,
 } from '../../src/components/MovimientoItem';
+import { useMovimientosGenerados } from '../../src/hooks/useMovimientosGenerados';
 import {
-  listarCategorias,
-  listarCuentas,
-  listarEtiquetas,
-  listarLugares,
-} from '../../src/services/catalogosService';
-import {
-  eliminarMovimiento,
-  listarMovimientos,
-  marcarMovimientoPagado,
-} from '../../src/services/movimientosService';
+  categoriasService,
+  cuentasService,
+  etiquetasService,
+  lugaresService,
+  mensajeDeError,
+  movimientosService,
+  type FiltrosMovimiento,
+  type ResumenFiltrado,
+} from '../../src/services';
 import { Colors, Radius, Spacing } from '../../src/theme/colors';
+import { hoyISO, rangoMes } from '../../src/utils/fechas';
 
 interface CatalogoBasico {
   id: number;
@@ -41,8 +42,7 @@ interface CatalogoBasico {
 }
 
 function getCurrentMonth(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  return hoyISO().slice(0, 7);
 }
 
 function shiftMonth(yyyyMm: string, delta: number): string {
@@ -78,6 +78,7 @@ export default function HistorialScreen() {
 
   const [loading, setLoading] = useState(true);
   const [movimientos, setMovimientos] = useState<MovimientoListado[]>([]);
+  const [resumen, setResumen] = useState<ResumenFiltrado | null>(null);
 
   // Catálogos para los filtros
   const [cuentas, setCuentas] = useState<CatalogoBasico[]>([]);
@@ -110,21 +111,25 @@ export default function HistorialScreen() {
   }, [params.estado, params.lugarId]);
 
   const cargarDatos = useCallback(async () => {
+    const filtros: FiltrosMovimiento = {
+      ...(mesFiltro ? rangoMes(mesFiltro) : {}),
+      cuentaId: cuentaId ?? undefined,
+      categoriaId: categoriaId ?? undefined,
+      incluirSubcategorias: true,
+      lugarId: lugarId ?? undefined,
+      etiquetaIds: etiquetaId === null ? undefined : [etiquetaId],
+      estado: estadoFiltro === 'todos' ? undefined : estadoFiltro,
+      busqueda,
+    };
+
     try {
-      const [cts, cats, lugs, etqs, movs] = await Promise.all([
-        listarCuentas(),
-        listarCategorias(),
-        listarLugares(),
-        listarEtiquetas(),
-        listarMovimientos({
-          mes: mesFiltro ?? undefined,
-          cuenta_id: cuentaId ?? undefined,
-          categoria_id: categoriaId ?? undefined,
-          lugar_id: lugarId ?? undefined,
-          etiqueta_id: etiquetaId ?? undefined,
-          estado: estadoFiltro === 'todos' ? undefined : estadoFiltro,
-          texto: busqueda.trim() || undefined,
-        }),
+      const [cts, cats, lugs, etqs, movs, totales] = await Promise.all([
+        cuentasService.listar(false),
+        categoriasService.listar(),
+        lugaresService.listar(),
+        etiquetasService.listar(),
+        movimientosService.listar(filtros),
+        movimientosService.obtenerResumenFiltrado(filtros),
       ]);
 
       setCuentas(cts);
@@ -137,6 +142,7 @@ export default function HistorialScreen() {
       );
       setEtiquetas(etqs);
       setMovimientos(movs);
+      setResumen(totales);
     } catch (error) {
       console.error('Error cargando historial:', error);
     } finally {
@@ -158,6 +164,8 @@ export default function HistorialScreen() {
     }, [cargarDatos])
   );
 
+  useMovimientosGenerados(cargarDatos);
+
   // Contador de filtros avanzados activos (excluyendo mes y búsqueda)
   const filtrosActivosCount = useMemo(() => {
     let count = 0;
@@ -168,21 +176,6 @@ export default function HistorialScreen() {
     if (estadoFiltro !== 'todos') count++;
     return count;
   }, [cuentaId, categoriaId, lugarId, etiquetaId, estadoFiltro]);
-
-  // Totales del conjunto filtrado actual
-  const resumenFiltrado = useMemo(() => {
-    let gastos = 0;
-    let ingresos = 0;
-    for (const m of movimientos) {
-      if (m.tipo === 'gasto') gastos += m.importe;
-      else if (m.tipo === 'ingreso') ingresos += m.importe;
-    }
-    return {
-      cantidad: movimientos.length,
-      gastos,
-      ingresos,
-    };
-  }, [movimientos]);
 
   const limpiarTodosFiltros = () => {
     setCuentaId(null);
@@ -210,7 +203,11 @@ export default function HistorialScreen() {
       botones.push({
         text: 'Marcar como pagado',
         onPress: async () => {
-          await marcarMovimientoPagado(item.id);
+          try {
+            await movimientosService.cambiarEstado(item.id, 'pagado');
+          } catch (error) {
+            Alert.alert('Error', mensajeDeError(error, 'No se pudo marcar como pagado.'));
+          }
           cargarDatos();
         },
       });
@@ -241,7 +238,7 @@ export default function HistorialScreen() {
           text: 'Eliminar',
           style: 'destructive',
           onPress: async () => {
-            await eliminarMovimiento(id);
+            await movimientosService.eliminar(id);
             cargarDatos();
           },
         },
@@ -408,19 +405,25 @@ export default function HistorialScreen() {
         {/* Barra de resumen del filtro actual */}
         <View style={styles.statsBar}>
           <Text style={styles.statsCount}>
-            {resumenFiltrado.cantidad}{' '}
-            {resumenFiltrado.cantidad === 1 ? 'registro' : 'registros'}
+            {movimientos.length}{' '}
+            {movimientos.length === 1 ? 'registro' : 'registros'}
           </Text>
           <View style={styles.statsAmounts}>
             <Text style={[styles.statVal, { color: Colors.emeraldDark }]}>
-              +{formatCurrency(resumenFiltrado.ingresos)}
+              +{formatCurrency(resumen?.totalIngresos ?? 0)}
             </Text>
             <Text style={styles.statDivider}>|</Text>
             <Text style={[styles.statVal, { color: Colors.pomegranate }]}>
-              -{formatCurrency(resumenFiltrado.gastos)}
+              -{formatCurrency(resumen?.totalGastos ?? 0)}
             </Text>
           </View>
         </View>
+        {resumen !== null && resumen.registrosPendientes > 0 && (
+          <Text style={styles.statsPending}>
+            Pendiente, sin contar arriba: +{formatCurrency(resumen.ingresosPendientes)} | -
+            {formatCurrency(resumen.gastosPendientes)}
+          </Text>
+        )}
       </View>
 
       {/* Listado de Movimientos */}
@@ -776,6 +779,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: Colors.textSecondary,
+  },
+  statsPending: {
+    fontSize: 12,
+    color: Colors.warning,
+    textAlign: 'right',
   },
   statsAmounts: {
     flexDirection: 'row',

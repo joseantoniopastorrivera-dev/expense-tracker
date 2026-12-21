@@ -20,7 +20,7 @@ export {
   type ResultadoProcesamientoRecurrentes,
 } from './recurrentesService';
 
-export { ErrorValidacion } from './validacion';
+export { ErrorValidacion, mensajeDeError } from './validacion';
 
 export {
   exportService,

@@ -5,6 +5,10 @@ import { esFechaValida } from '../utils/fechas';
 /** Its message is written for the user, so screens can show it as is. */
 export class ErrorValidacion extends Error {}
 
+export function mensajeDeError(error: unknown, porDefecto: string): string {
+  return error instanceof ErrorValidacion ? error.message : porDefecto;
+}
+
 export function validarFecha(fecha: string): void {
   if (!esFechaValida(fecha)) {
     throw new ErrorValidacion('La fecha no existe o no tiene el formato AAAA-MM-DD.');

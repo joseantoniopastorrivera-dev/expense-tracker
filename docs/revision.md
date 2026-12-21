@@ -2,10 +2,9 @@
 
 ## Current state
 
-- **Last session (2026-12-21):** the owner asked to fix the findings, following the [proposal](#proposal-reconcile-screens-and-services) with option A and the suggested answers to the four [owner decisions](#decisions-for-the-owner). All were fixed except R-030. `tsc` reports 0 errors, the app bundles for Android and iOS, tests cover the services and the screens, and a web build ran in Chromium with a stand-in for `expo-sqlite`.
+- **Last session (2026-12-21):** a second code review of `app/` and `src/` added R-031 to R-039, and three pull requests fixed them and R-030. Every finding is now fixed. Each of the ten has a test that failed before its fix.
 - **Phase:** ready for a first run on a phone.
-- **Review (2026-12-21):** a second code review of `app/` and `src/` added R-031 to R-039. Each was confirmed by reading the code; none was reproduced on a phone. No code changed.
-- **Next step:** fix R-030 to R-039. Then run the app on Android and iOS, check keyboards, safe areas, sharing and the exported `.db` in Metabase, and plan the rename to English.
+- **Next step:** run the app on Android and iOS and check keyboards, taps with the keyboard open, the pending banner, safe areas, sharing and the exported `.db` in Metabase. Then plan the rename to English.
 
 ## Findings
 

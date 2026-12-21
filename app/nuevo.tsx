@@ -347,6 +347,7 @@ export default function NuevoMovimientoScreen() {
               horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.chipRow}
+              keyboardShouldPersistTaps="handled"
             >
               {cuentas.map((c) => {
                 const selected = c.id === cuentaId;
@@ -382,6 +383,7 @@ export default function NuevoMovimientoScreen() {
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.chipRow}
+                keyboardShouldPersistTaps="handled"
               >
                 {cuentas
                   .filter((c) => c.id !== cuentaId)

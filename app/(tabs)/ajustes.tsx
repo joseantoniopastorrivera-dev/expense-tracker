@@ -376,6 +376,7 @@ export default function AjustesScreen() {
               horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.tabsRow}
+              keyboardShouldPersistTaps="handled"
             >
               {(
                 [

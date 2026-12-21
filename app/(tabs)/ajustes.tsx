@@ -85,7 +85,10 @@ export default function AjustesScreen() {
       );
       setRecurrentes(recs);
 
-      setRecCuentaId((prev) => prev ?? cts.find((c) => c.activa)?.id ?? null);
+      // Drops a selection that its chips no longer show
+      const activas = cts.filter((c) => c.activa);
+      setRecCuentaId((prev) => (activas.find((c) => c.id === prev) ?? activas[0])?.id ?? null);
+      setRecCategoriaId((prev) => cats.find((c) => c.id === prev)?.id ?? null);
     } catch (error) {
       console.error('Error cargando ajustes:', error);
     } finally {

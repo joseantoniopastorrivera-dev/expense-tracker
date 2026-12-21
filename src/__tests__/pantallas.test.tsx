@@ -85,6 +85,15 @@ async function escribirEn(placeholder: string, valor: string) {
   await act(async () => campo(placeholder).props.onChangeText(valor));
 }
 
+async function conmutarCuenta(nombre: string, activa: boolean) {
+  const interruptor = pantalla.root
+    .findAllByType(Switch)
+    .find((s) => s.props.accessibilityLabel === `Cuenta ${nombre} activa`);
+  if (!interruptor) throw new Error(`No switch for the account "${nombre}"`);
+  await act(async () => interruptor.props.onValueChange(activa));
+  await esperar();
+}
+
 beforeEach(() => {
   delete mockParams.id;
   mockBack.mockClear();
@@ -205,11 +214,7 @@ it('R-019, R-022: history gives pending totals apart and searches without accent
 describe('settings', () => {
   it('deactivates an account', async () => {
     await abrir(<AjustesScreen />);
-    const interruptor = pantalla.root
-      .findAllByType(Switch)
-      .find((s) => s.props.accessibilityLabel === 'Cuenta Efectivo activa');
-    await act(async () => interruptor?.props.onValueChange(false));
-    await esperar();
+    await conmutarCuenta('Efectivo', false);
 
     expect((await cuentasService.listar()).map((c) => c.nombre)).not.toContain('Efectivo');
     expect(textos()).toContain('Efectivo');
@@ -230,6 +235,41 @@ describe('settings', () => {
       { concepto: 'Sueldo', importe: 150000, dia_ejecucion: 31, categoria_nombre: 'Nómina' },
     ]);
     expect(textos()).toContain('Recurrentes (1)');
+  });
+
+  it('R-032: moves the rule form to an active account when its account is deactivated', async () => {
+    const [principal, siguiente] = await cuentasService.listar();
+    await abrir(<AjustesScreen />);
+    await conmutarCuenta(principal.nombre, false);
+    await pulsar('Recurrentes (0)');
+    await pulsar('Alimentación');
+    await escribirEn('Concepto (ej. Gimnasio, Nómina)', 'Luz');
+    await escribirEn('Importe €', '40');
+    await pulsar('Añadir mensual');
+
+    expect(await recurrentesService.listar()).toMatchObject([{ cuenta_id: siguiente.id }]);
+  });
+
+  it('R-032: forgets the category of the rule form when it is deleted', async () => {
+    const id = await categoriasService.crear({
+      nombre: 'Temporal',
+      tipo: 'gasto',
+      padre_id: null,
+      icono: null,
+      color: null,
+    });
+    await abrir(<AjustesScreen />);
+    await pulsar('Recurrentes (0)');
+    await pulsar('Temporal');
+    await escribirEn('Concepto (ej. Gimnasio, Nómina)', 'Luz');
+    await escribirEn('Importe €', '40');
+    await categoriasService.eliminar(id);
+    await pulsar('Cuentas (3)');
+    await conmutarCuenta('Efectivo', false); // Any change reloads the catalogues
+    await pulsar('Recurrentes (0)');
+    await pulsar('Añadir mensual');
+
+    expect(Alert.alert).toHaveBeenCalledWith('Datos incompletos', expect.any(String));
   });
 
   it('R-035: asks for the category of a recurring rule', async () => {

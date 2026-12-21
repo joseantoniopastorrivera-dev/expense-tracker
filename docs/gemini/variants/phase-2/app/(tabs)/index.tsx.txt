@@ -1,0 +1,402 @@
+import React, { useCallback, useState } from 'react';
+import {
+  Alert,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import {
+  movimientosService,
+  MovimientoDetallado,
+  ResumenFiltrado,
+  SaldoCuenta,
+} from '../../src/services';
+import { MovimientoItem } from '../../src/components/MovimientoItem';
+import { Colors } from '../../src/theme/colors';
+
+function obtenerRangoMesActual(): { desde: string; hasta: string } {
+  const hoy = new Date();
+  const y = hoy.getFullYear();
+  const m = String(hoy.getMonth() + 1).padStart(2, '0');
+  const ultimoDia = new Date(y, hoy.getMonth() + 1, 0).getDate();
+  return {
+    desde: `${y}-${m}-01`,
+    hasta: `${y}-${m}-${String(ultimoDia).padStart(2, '0')}`,
+  };
+}
+
+export default function InicioScreen() {
+  const router = useRouter();
+  const [saldos, setSaldos] = useState<SaldoCuenta[]>([]);
+  const [resumenMes, setResumenMes] = useState<ResumenFiltrado>({
+    totalRegistros: 0,
+    totalGastos: 0,
+    totalIngresos: 0,
+    balanceNeto: 0,
+  });
+  const [ultimosMovimientos, setUltimosMovimientos] = useState<MovimientoDetallado[]>([]);
+  const [refrescando, setRefrescando] = useState(false);
+
+  const cargarDatos = useCallback(async () => {
+    try {
+      const { desde, hasta } = obtenerRangoMesActual();
+
+      const [saldosData, resumenData, recientesData] = await Promise.all([
+        movimientosService.obtenerSaldosCuentas(true),
+        movimientosService.obtenerResumenFiltrado({
+          fechaDesde: desde,
+          fechaHasta: hasta,
+          estado: 'pagado',
+        }),
+        movimientosService.listar({ limite: 15 }),
+      ]);
+
+      setSaldos(saldosData);
+      setResumenMes(resumenData);
+      setUltimosMovimientos(recientesData);
+    } catch (error) {
+      console.error('Error cargando pantalla Inicio:', error);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      cargarDatos();
+    }, [cargarDatos])
+  );
+
+  const onRefresh = async () => {
+    setRefrescando(true);
+    await cargarDatos();
+    setRefrescando(false);
+  };
+
+  const handleEditarMovimiento = (mov: MovimientoDetallado) => {
+    router.push({
+      pathname: '/nuevo',
+      params: { id: String(mov.id) },
+    });
+  };
+
+  const handleAccionRapida = (mov: MovimientoDetallado) => {
+    const nuevoEstado = mov.estado === 'pendiente' ? 'pagado' : 'pendiente';
+    Alert.alert(
+      'Cambiar estado',
+      `¿Marcar este movimiento como "${nuevoEstado}"?`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Confirmar',
+          onPress: async () => {
+            await movimientosService.cambiarEstado(mov.id, nuevoEstado);
+            await cargarDatos();
+          },
+        },
+      ]
+    );
+  };
+
+  const saldoTotalActual = saldos.reduce((acc, c) => acc + c.saldo_actual, 0);
+  const saldoTotalProyectado = saldos.reduce((acc, c) => acc + c.saldo_proyectado, 0);
+  const hayPendientesGlobales = Math.abs(saldoTotalProyectado - saldoTotalActual) > 0.009;
+
+  return (
+    <View style={styles.screen}>
+      <FlatList
+        data={ultimosMovimientos}
+        keyExtractor={(item) => String(item.id)}
+        contentContainerStyle={styles.listContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refrescando}
+            onRefresh={onRefresh}
+            tintColor={Colors.emerald}
+          />
+        }
+        ListHeaderComponent={
+          <>
+            {/*Cabecera de Patrimonio Total*/}
+            <View style={styles.heroCard}>
+              <Text style={styles.heroLabel}>Saldo real disponible</Text>
+              <Text
+                style={[
+                  styles.heroAmount,
+                  { color: saldoTotalActual >= 0 ? Colors.textPrimary : Colors.pomerade },
+                ]}
+              >
+                {saldoTotalActual.toFixed(2)} €
+              </Text>
+
+              {hayPendientesGlobales && (
+                <Text style={styles.heroProjected}>
+                  Proyectado (con pendientes): {saldoTotalProyectado.toFixed(2)} €
+                </Text>
+              )}
+            </View>
+
+            {/* Carrusel horizontal de cuentas */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.cuentasScroll}
+            >
+              {saldos.map((cuenta) => {
+                const tienePendiente = Math.abs(cuenta.total_pendiente) > 0.009;
+                return (
+                  <View key={cuenta.cuenta_id} style={styles.cuentaCard}>
+                    <Text style={styles.cuentaNombre} numberOfLines={1}>
+                      {cuenta.nombre}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.cuentaSaldo,
+                        { color: cuenta.saldo_actual >= 0 ? Colors.emerald : Colors.pomerade },
+                      ]}
+                    >
+                      {cuenta.saldo_actual.toFixed(2)} €
+                    </Text>
+                    {tienePendiente ? (
+                      <Text style={styles.cuentaPendiente}>
+                        Proy: {cuenta.saldo_proyectado.toFixed(2)} €
+                      </Text>
+                    ) : (
+                      <Text style={styles.cuentaTipo}>{cuenta.tipo}</Text>
+                    )}
+                  </View>
+                );
+              })}
+            </ScrollView>
+
+            {/* Resumen del mes actual */}
+            <View style={styles.resumenMesCard}>
+              <Text style={styles.sectionTitle}>Este mes (confirmado)</Text>
+              <View style={styles.resumenGrid}>
+                <View style={styles.resumenCol}>
+                  <Text style={styles.resumenLabel}>Ingresos</Text>
+                  <Text style={[styles.resumenValue, { color: Colors.emerald }]}>
+                    +{resumenMes.totalIngresos.toFixed(2)} €
+                  </Text>
+                </View>
+
+                <View style={styles.resumenDivider} />
+
+                <View style={styles.resumenCol}>
+                  <Text style={styles.resumenLabel}>Gastos</Text>
+                  <Text style={[styles.resumenValue, { color: Colors.pomerade }]}>
+                    -{resumenMes.totalGastos.toFixed(2)} €
+                  </Text>
+                </View>
+
+                <View style={styles.resumenDivider} />
+
+                <View style={styles.resumenCol}>
+                  <Text style={styles.resumenLabel}>Balance</Text>
+                  <Text
+                    style={[
+                      styles.resumenValue,
+                      {
+                        color:
+                          resumenMes.balanceNeto >= 0 ? Colors.emerald : Colors.pomerade,
+                      },
+                    ]}
+                  >
+                    {resumenMes.balanceNeto >= 0 ? '+' : ''}
+                    {resumenMes.balanceNeto.toFixed(2)} €
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Título lista reciente */}
+            <View style={styles.recientesHeader}>
+              <Text style={styles.sectionTitle}>Últimos movimientos</Text>
+              <Pressable onPress={() => router.push('/(tabs)/historial')}>
+                <Text style={styles.verTodoLink}>Ver todo</Text>
+              </Pressable>
+            </View>
+          </>
+        }
+        renderItem={({ item }) => (
+          <MovimientoItem
+            movimiento={item}
+            onPress={handleEditarMovimiento}
+            onLongPress={handleAccionRapida}
+          />
+        )}
+        ListEmptyComponent={
+          <View style={styles.emptyBox}>
+            <Ionicons name="receipt-outline" size={36} color={Colors.textMuted} />
+            <Text style={styles.emptyText}>Aún no hay movimientos registrados.</Text>
+            <Text style={styles.emptySubtext}>Pulsa el botón + para añadir el primero.</Text>
+          </View>
+        }
+      />
+
+      {/* Botón flotante (+) */}
+      <Pressable
+        onPress={() => router.push('/nuevo')}
+        style={({ pressed }) => [styles.fab, pressed && { transform: [{ scale: 0.95 }] }]}
+      >
+        <Ionicons name="add" size={28} color={Colors.textOnAccent} />
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  listContent: {
+    padding: 16,
+    paddingBottom: 96,
+  },
+  heroCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: 16,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginBottom: 12,
+  },
+  heroLabel: {
+    color: Colors.textSecondary,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  heroAmount: {
+    fontSize: 32,
+    fontWeight: '800',
+    marginTop: 4,
+  },
+  heroProjected: {
+    color: Colors.amber,
+    fontSize: 12,
+    marginTop: 6,
+    fontWeight: '600',
+  },
+  cuentasScroll: {
+    gap: 10,
+    paddingBottom: 14,
+  },
+  cuentaCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: 12,
+    padding: 12,
+    minWidth: 140,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  cuentaNombre: {
+    color: Colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  cuentaSaldo: {
+    fontSize: 18,
+    fontWeight: '700',
+    marginTop: 4,
+  },
+  cuentaTipo: {
+    color: Colors.textMuted,
+    fontSize: 11,
+    marginTop: 2,
+    textTransform: 'capitalize',
+  },
+  cuentaPendiente: {
+    color: Colors.amber,
+    fontSize: 11,
+    marginTop: 2,
+  },
+  resumenMesCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginBottom: 18,
+  },
+  sectionTitle: {
+    color: Colors.textPrimary,
+    fontSize: 15,
+    fontWeight: '700',
+    marginBottom: 10,
+  },
+  resumenGrid: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  resumenCol: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  resumenDivider: {
+    width: 1,
+    height: 28,
+    backgroundColor: Colors.border,
+  },
+  resumenLabel: {
+    color: Colors.textSecondary,
+    fontSize: 11,
+    marginBottom: 4,
+  },
+  resumenValue: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  recientesHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  verTodoLink: {
+    color: Colors.emerald,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  emptyBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 40,
+    backgroundColor: Colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  emptyText: {
+    color: Colors.textPrimary,
+    fontSize: 15,
+    fontWeight: '600',
+    marginTop: 10,
+  },
+  emptySubtext: {
+    color: Colors.textSecondary,
+    fontSize: 13,
+    marginTop: 4,
+  },
+  fab: {
+    position: 'absolute',
+    right: 20,
+    bottom: 20,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: Colors.emerald,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+  },
+});

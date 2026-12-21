@@ -1,0 +1,419 @@
+// app/nuevo.tsx
+import { useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { Categoria, Cuenta, EstadoMovimiento, Lugar, TipoMovimiento } from '../src/models';
+import { catalogosService } from '../src/services/catalogosService';
+import { movimientosService } from '../src/services/movimientosService';
+
+function hoyISO(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export default function NuevoMovimientoScreen() {
+  const router = useRouter();
+
+  const [tipo, setTipo] = useState<TipoMovimiento>('gasto');
+  const [importeTexto, setImporteTexto] = useState('');
+  const [fecha, setFecha] = useState(hoyISO());
+  const [estado, setEstado] = useState<EstadoMovimiento>('pagado');
+
+  const [cuentas, setCuentas] = useState<Cuenta[]>([]);
+  const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [lugares, setLugares] = useState<Lugar[]>([]);
+
+  const [cuentaId, setCuentaId] = useState<number | null>(null);
+  const [cuentaDestinoId, setCuentaDestinoId] = useState<number | null>(null);
+  const [categoriaId, setCategoriaId] = useState<number | null>(null);
+  const [lugarId, setLugarId] = useState<number | null>(null);
+  const [nota, setNota] = useState('');
+  const [etiquetasTexto, setEtiquetasTexto] = useState('');
+
+  // Estado para crear un lugar nuevo sin salir del formulario
+  const [mostrandoNuevoLugar, setMostrandoNuevoLugar] = useState(false);
+  const [nuevoLugarNombre, setNuevoLugarNombre] = useState('');
+  const [nuevoLugarFavorito, setNuevoLugarFavorito] = useState(true);
+
+  useEffect(() => {
+    (async () => {
+      const [listaCuentas, listaCats, listaLugares] = await Promise.all([
+        catalogosService.getCuentas(true),
+        catalogosService.getCategorias(),
+        catalogosService.getLugares(false),
+      ]);
+      setCuentas(listaCuentas);
+      setCategorias(listaCats);
+      setLugares(listaLugares);
+
+      if (listaCuentas.length > 0) {
+        setCuentaId(listaCuentas[0].id);
+        if (listaCuentas.length > 1) {
+          setCuentaDestinoId(listaCuentas[1].id);
+        }
+      }
+    })();
+  }, []);
+
+  const categoriasFiltradas = categorias.filter((c) => c.tipo === tipo);
+
+  const handleSeleccionarLugar = (lugar: Lugar) => {
+    if (lugarId === lugar.id) {
+      setLugarId(null);
+      return;
+    }
+    setLugarId(lugar.id);
+    // Autocompleta la categoría si el sitio tiene una asociada por defecto
+    if (lugar.categoria_id && tipo !== 'transferencia') {
+      setCategoriaId(lugar.categoria_id);
+    }
+  };
+
+  const handleCrearLugarRapido = async () => {
+    const nombreLimpio = nuevoLugarNombre.trim();
+    if (!nombreLimpio) return;
+
+    try {
+      const id = await catalogosService.crearLugar(
+        nombreLimpio,
+        categoriaId,
+        nuevoLugarFavorito,
+        null
+      );
+      const actualizados = await catalogosService.getLugares(false);
+      setLugares(actualizados);
+      setLugarId(id);
+      setNuevoLugarNombre('');
+      setMostrandoNuevoLugar(false);
+    } catch {
+      Alert.alert('Aviso', 'Ese sitio ya existe en tu lista.');
+    }
+  };
+
+  const handleGuardar = async () => {
+    const importeNumerico = parseFloat(importeTexto.replace(',', '.'));
+    if (isNaN(importeNumerico) || importeNumerico <= 0) {
+      Alert.alert('Importe inválido', 'Introduce una cantidad mayor que 0.');
+      return;
+    }
+    if (!cuentaId) {
+      Alert.alert('Cuenta requerida', 'Selecciona una cuenta.');
+      return;
+    }
+    if (tipo === 'transferencia' && (!cuentaDestinoId || cuentaId === cuentaDestinoId)) {
+      Alert.alert('Transferencia inválida', 'Elige cuentas de origen y destino distintas.');
+      return;
+    }
+
+    const etiquetas = etiquetasTexto
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+
+    await movimientosService.crearMovimiento({
+      tipo,
+      importe: importeNumerico,
+      fecha,
+      estado,
+      cuenta_id: cuentaId,
+      cuenta_destino_id: tipo === 'transferencia' ? cuentaDestinoId : null,
+      categoria_id: tipo === 'transferencia' ? null : categoriaId,
+      lugar_id: lugarId,
+      nota,
+      etiquetas,
+    });
+
+    router.back();
+  };
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      {/*Selector de Tipo*/}
+      <View style={styles.segmentRow}>
+        {(['gasto', 'ingreso', 'transferencia'] as TipoMovimiento[]).map((t) => (
+          <Pressable
+            key={t}
+            style={[styles.segmentBtn, tipo === t && styles.segmentBtnActive]}
+            onPress={() => {
+              setTipo(t);
+              setCategoriaId(null);
+            }}
+          >
+            <Text style={[styles.segmentText, tipo === t && styles.segmentTextActive]}>
+              {t.toUpperCase()}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {/* Importe */}
+      <Text style={styles.label}>Importe (€)</Text>
+      <TextInput
+        style={styles.amountInput}
+        placeholder="0,00"
+        placeholderTextColor="#555"
+        keyboardType="decimal-pad"
+        value={importeTexto}
+        onChangeText={setImporteTexto}
+        autoFocus
+      />
+
+      {/* Cuenta Origen */}
+      <Text style={styles.label}>{tipo === 'transferencia' ? 'Cuenta origen' : 'Cuenta'}</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll}>
+        {cuentas.map((c) => (
+          <Pressable
+            key={c.id}
+            style={[styles.chip, cuentaId === c.id && styles.chipSelected]}
+            onPress={() => setCuentaId(c.id)}
+          >
+            <Text style={[styles.chipText, cuentaId === c.id && styles.chipTextSelected]}>
+              {c.nombre}
+            </Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+
+      {/* Cuenta Destino (solo transferencias) */}
+      {tipo === 'transferencia' && (
+        <>
+          <Text style={styles.label}>Cuenta destino</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll}>
+            {cuentas.map((c) => (
+              <Pressable
+                key={c.id}
+                style={[styles.chip, cuentaDestinoId === c.id && styles.chipSelected]}
+                onPress={() => setCuentaDestinoId(c.id)}
+              >
+                <Text
+                  style={[styles.chipText, cuentaDestinoId === c.id && styles.chipTextSelected]}
+                >
+                  {c.nombre}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </>
+      )}
+
+      {/* Categoría (gasto o ingreso) */}
+      {tipo !== 'transferencia' && (
+        <>
+          <Text style={styles.label}>Categoría</Text>
+          <View style={styles.wrapChips}>
+            {categoriasFiltradas.map((cat) => (
+              <Pressable
+                key={cat.id}
+                style={[styles.chip, categoriaId === cat.id && styles.chipSelected]}
+                onPress={() => setCategoriaId(cat.id)}
+              >
+                <Text
+                  style={[styles.chipText, categoriaId === cat.id && styles.chipTextSelected]}
+                >
+                  {cat.padre_id ? `↳ ${cat.nombre}` : cat.nombre}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </>
+      )}
+
+      {/* Lugar / Sitio de confianza */}
+      <View style={styles.rowBetween}>
+        <Text style={styles.label}>Lugar / Sitio (opcional)</Text>
+        <Pressable onPress={() => setMostrandoNuevoLugar((v) => !v)}>
+          <Text style={styles.addInlineText}>
+            {mostrandoNuevoLugar ? 'Cancelar' : '+ Nuevo sitio'}
+          </Text>
+        </Pressable>
+      </View>
+
+      {mostrandoNuevoLugar && (
+        <View style={styles.inlineCard}>
+          <TextInput
+            style={styles.input}
+            placeholder="Ej: Vinoteca El Rincón, Mercadona..."
+            placeholderTextColor="#666"
+            value={nuevoLugarNombre}
+            onChangeText={setNuevoLugarNombre}
+          />
+          <View style={styles.rowBetween}>
+            <Pressable onPress={() => setNuevoLugarFavorito((f) => !f)}>
+              <Text style={styles.favToggleText}>
+                {nuevoLugarFavorito ? '★ Sitio de confianza' : '☆ Sitio normal'}
+              </Text>
+            </Pressable>
+            <Pressable style={styles.miniSaveBtn} onPress={handleCrearLugarRapido}>
+              <Text style={styles.miniSaveText}>Guardar sitio</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll}>
+        {lugares.map((l) => (
+          <Pressable
+            key={l.id}
+            style={[styles.chip, lugarId === l.id && styles.chipSelected]}
+            onPress={() => handleSeleccionarLugar(l)}
+          >
+            <Text style={[styles.chipText, lugarId === l.id && styles.chipTextSelected]}>
+              {l.es_favorito ? `★ ${l.nombre}` : l.nombre}
+            </Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+
+      {/* Fecha y Estado */}
+      <View style={styles.twoCols}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.label}>Fecha (YYYY-MM-DD)</Text>
+          <TextInput
+            style={styles.input}
+            value={fecha}
+            onChangeText={setFecha}
+            placeholder="2026-12-15"
+            placeholderTextColor="#666"
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.label}>Estado</Text>
+          <View style={styles.segmentRow}>
+            {(['pagado', 'pendiente'] as EstadoMovimiento[]).map((est) => (
+              <Pressable
+                key={est}
+                style={[styles.segmentBtn, estado === est && styles.segmentBtnActive]}
+                onPress={() => setEstado(est)}
+              >
+                <Text style={[styles.segmentText, estado === est && styles.segmentTextActive]}>
+                  {est}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      </View>
+
+      {/* Nota y Etiquetas */}
+      <Text style={styles.label}>Nota (opcional)</Text>
+      <TextInput
+        style={styles.input}
+        placeholder="Detalle rápido del gasto..."
+        placeholderTextColor="#666"
+        value={nota}
+        onChangeText={setNota}
+      />
+
+      <Text style={styles.label}>Etiquetas (separadas por coma)</Text>
+      <TextInput
+        style={styles.input}
+        placeholder="vino, tapeo, finde"
+        placeholderTextColor="#666"
+        value={etiquetasTexto}
+        onChangeText={setEtiquetasTexto}
+        autoCapitalize="none"
+      />
+
+      <Pressable style={styles.saveBtn} onPress={handleGuardar}>
+        <Text style={styles.saveBtnText}>Guardar Movimiento</Text>
+      </Pressable>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#0D0D0D' },
+  content: { padding: 16, paddingBottom: 48 },
+  segmentRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  segmentBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: '#1A1A1A',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#2A2A2A',
+  },
+  segmentBtnActive: { backgroundColor: '#50C878', borderColor: '#50C878' },
+  segmentText: { color: '#A0A0A0', fontSize: 12, fontWeight: '700' },
+  segmentTextActive: { color: '#121212' },
+  label: { color: '#BDBDBD', fontSize: 13, fontWeight: '600', marginTop: 12, marginBottom: 6 },
+  amountInput: {
+    backgroundColor: '#161616',
+    color: '#FFFFFF',
+    fontSize: 32,
+    fontWeight: '700',
+    padding: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#2A2A2A',
+  },
+  input: {
+    backgroundColor: '#161616',
+    color: '#FFFFFF',
+    fontSize: 15,
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#2A2A2A',
+  },
+  chipScroll: { flexDirection: 'row', marginBottom: 4 },
+  wrapChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: '#1A1A1A',
+    borderWidth: 1,
+    borderColor: '#2E2E2E',
+    marginRight: 8,
+    marginBottom: 6,
+  },
+  chipSelected: { backgroundColor: '#50C878', borderColor: '#50C878' },
+  chipText: { color: '#D0D0D0', fontSize: 13 },
+  chipTextSelected: { color: '#121212', fontWeight: '700' },
+  rowBetween: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  addInlineText: { color: '#50C878', fontSize: 13, fontWeight: '600' },
+  inlineCard: {
+    backgroundColor: '#181818',
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#333',
+    marginBottom: 10,
+    gap: 10,
+  },
+  favToggleText: { color: '#FFD54F', fontSize: 13, fontWeight: '600' },
+  miniSaveBtn: {
+    backgroundColor: '#50C878',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  miniSaveText: { color: '#121212', fontWeight: '700', fontSize: 13 },
+  twoCols: { flexDirection: 'row', gap: 12, marginTop: 4 },
+  saveBtn: {
+    backgroundColor: '#50C878',
+    paddingVertical: 16,
+    borderRadius: 14,
+    alignItems: 'center',
+    marginTop: 24,
+  },
+  saveBtnText: { color: '#121212', fontSize: 16, fontWeight: '700' },
+});

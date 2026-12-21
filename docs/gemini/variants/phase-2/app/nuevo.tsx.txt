@@ -1,0 +1,852 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import {
+  categoriasService,
+  cuentasService,
+  etiquetasService,
+  lugaresService,
+  movimientosService,
+} from '../src/services';
+import { Categoria, Cuenta, Etiqueta, Lugar } from '../src/models';
+import { Colors } from '../src/theme/colors';
+
+type TipoMovimiento = 'gasto' | 'ingreso' | 'transferencia';
+
+function obtenerFechaHoy(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
+}
+
+function obtenerHoraActual(): string {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+export default function NuevoMovimientoScreen() {
+  const router = useRouter();
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const movimientoId = id ? Number(id) : null;
+  const esEdicion = movimientoId !== null && !Number.isNaN(movimientoId);
+
+  // Catálogos
+  const [cuentas, setCuentas] = useState<Cuenta[]>([]);
+  const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [lugares, setLugares] = useState<Lugar[]>([]);
+  const [etiquetas, setEtiquetas] = useState<Etiqueta[]>([]);
+
+  // Campos del formulario
+  const [tipo, setTipo] = useState<TipoMovimiento>('gasto');
+  const [importeStr, setImporteStr] = useState('');
+  const [fecha, setFecha] = useState(obtenerFechaHoy());
+  const [hora, setHora] = useState(obtenerHoraActual());
+  const [esPendiente, setEsPendiente] = useState(false);
+  const [cuentaId, setCuentaId] = useState<number | null>(null);
+  const [cuentaDestinoId, setCuentaDestinoId] = useState<number | null>(null);
+  const [categoriaId, setCategoriaId] = useState<number | null>(null);
+  const [lugarId, setLugarId] = useState<number | null>(null);
+  const [etiquetasSeleccionadas, setEtiquetasSeleccionadas] = useState<number[]>([]);
+  const [nota, setNota] = useState('');
+
+  // Alta rápida de lugar y etiqueta
+  const [creandoLugar, setCreandoLugar] = useState(false);
+  const [nuevoLugarNombre, setNuevoLugarNombre] = useState('');
+  const [nuevoLugarFavorito, setNuevoLugarFavorito] = useState(true);
+  const [nuevaEtiquetaNombre, setNuevaEtiquetaNombre] = useState('');
+
+  const [cargando, setCargando] = useState(true);
+  const [guardando, setGuardando] = useState(false);
+
+  useEffect(() => {
+    let activo = true;
+
+    async function cargarTodo() {
+      try {
+        const [cuentasData, categoriasData, lugaresData, etiquetasData] = await Promise.all([
+          cuentasService.listar(true),
+          categoriasService.listar(),
+          lugaresService.listar(),
+          etiquetasService.listar(),
+        ]);
+
+        if (!activo) return;
+
+        setCuentas(cuentasData);
+        setCategorias(categoriasData);
+        setLugares(lugaresData);
+        setEtiquetas(etiquetasData);
+
+        if (esEdicion && movimientoId) {
+          // Buscar movimiento específico en el listado
+          const lista = await movimientosService.listar({});
+          const actual = lista.find((m) => m.id === movimientoId);
+
+          if (actual && activo) {
+            setTipo(actual.tipo as TipoMovimiento);
+            setImporteStr(String(actual.importe));
+            setFecha(actual.fecha);
+            setHora(actual.hora ?? '');
+            setEsPendiente(actual.estado === 'pendiente');
+            setCuentaId(actual.cuenta_id);
+            setCuentaDestinoId(actual.cuenta_destino_id ?? null);
+            setCategoriaId(actual.categoria_id ?? null);
+            setLugarId(actual.lugar_id ?? null);
+            setEtiquetasSeleccionadas(actual.etiquetas.map((e) => e.id));
+            setNota(actual.nota ?? '');
+          }
+        } else if (cuentasData.length > 0) {
+          setCuentaId(cuentasData[0].id);
+          if (cuentasData.length > 1) {
+            setCuentaDestinoId(cuentasData[1].id);
+          }
+        }
+      } catch (err) {
+        console.error('Error cargando formulario:', err);
+        Alert.alert('Error', 'No se pudieron cargar los datos del formulario.');
+      } finally {
+        if (activo) setCargando(false);
+      }
+    }
+
+    cargarTodo();
+    return () => {
+      activo = false;
+    };
+  }, [esEdicion, movimientoId]);
+
+  const categoriasFiltradas = useMemo(() => {
+    if (tipo === 'transferencia') return [];
+    return categorias.filter((c) => c.tipo === tipo);
+  }, [categorias, tipo]);
+
+  const handleCambiarTipo = (nuevoTipo: TipoMovimiento) => {
+    setTipo(nuevoTipo);
+    setCategoriaId(null);
+    if (nuevoTipo === 'transferencia') {
+      setLugarId(null);
+    }
+  };
+
+  const toggleEtiqueta = (tagId: number) => {
+    setEtiquetasSeleccionadas((prev) =>
+      prev.includes(tagId) ? prev.filter((idItem) => idItem !== tagId) : [...prev, tagId]
+    );
+  };
+
+  const handleCrearLugarRapido = async () => {
+    const nombre = nuevoLugarNombre.trim();
+    if (!nombre) return;
+
+    try {
+      const nuevoId = await lugaresService.crear({
+        nombre,
+        categoria_id: categoriaId ?? null,
+        es_favorito: nuevoLugarFavorito ? 1 : 0,
+        notas: null,
+      });
+
+      const lugaresActualizados = await lugaresService.listar();
+      setLugares(lugaresActualizados);
+      setLugarId(nuevoId);
+      setNuevoLugarNombre('');
+      setCreandoLugar(false);
+    } catch (err) {
+      Alert.alert('Error', 'No se pudo guardar el sitio.');
+    }
+  };
+
+  const handleAgregarEtiquetaRapida = async () => {
+    const limpio = nuevaEtiquetaNombre.trim();
+    if (!limpio) return;
+
+    try {
+      const tag = await etiquetasService.obtenerOCrear(limpio);
+      const tagsActualizados = await etiquetasService.listar();
+      setEtiquetas(tagsActualizados);
+      setEtiquetasSeleccionadas((prev) => (prev.includes(tag.id) ? prev : [...prev, tag.id]));
+      setNuevaEtiquetaNombre('');
+    } catch (err) {
+      Alert.alert('Error', 'No se pudo añadir la etiqueta.');
+    }
+  };
+
+  const handleGuardar = async () => {
+    const importeNumerico = parseFloat(importeStr.replace(',', '.'));
+    if (Number.isNaN(importeNumerico) || importeNumerico <= 0) {
+      Alert.alert('Importe inválido', 'Introduce un importe mayor que 0.');
+      return;
+    }
+
+    if (!cuentaId) {
+      Alert.alert('Cuenta requerida', 'Selecciona una cuenta.');
+      return;
+    }
+
+    if (tipo === 'transferencia') {
+      if (!cuentaDestinoId) {
+        Alert.alert('Cuenta destino requerida', 'Selecciona la cuenta de destino.');
+        return;
+      }
+      if (cuentaId === cuentaDestinoId) {
+        Alert.alert('Cuentas iguales', 'La cuenta origen y destino no pueden ser la misma.');
+        return;
+      }
+    }
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha.trim())) {
+      Alert.alert('Fecha inválida', 'Usa el formato AAAA-MM-DD (ej. 2026-12-15).');
+      return;
+    }
+
+    setGuardando(true);
+    try {
+      const payload = {
+        tipo,
+        importe: importeNumerico,
+        fecha: fecha.trim(),
+        hora: hora.trim() ? hora.trim() : null,
+        estado: esPendiente ? ('pendiente' as const) : ('pagado' as const),
+        cuenta_id: cuentaId,
+        cuenta_destino_id: tipo === 'transferencia' ? cuentaDestinoId : null,
+        categoria_id: tipo === 'transferencia' ? null : categoriaId,
+        lugar_id: tipo === 'transferencia' ? null : lugarId,
+        nota: nota.trim() || null,
+        recurrente_id: null,
+        etiquetaIds: etiquetasSeleccionadas,
+      };
+
+      if (esEdicion && movimientoId) {
+        await movimientosService.actualizar(movimientoId, payload);
+      } else {
+        await movimientosService.crear(payload);
+      }
+
+      router.back();
+    } catch (err: any) {
+      Alert.alert('Error al guardar', err?.message ?? 'No se pudo registrar el movimiento.');
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  const handleEliminar = () => {
+    if (!esEdicion || !movimientoId) return;
+
+    Alert.alert(
+      'Eliminar movimiento',
+      '¿Seguro que quieres borrar este movimiento? Esta acción no se puede deshacer.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar',
+          style: 'destructive',
+          onPress: async () => {
+            await movimientosService.eliminar(movimientoId);
+            router.back();
+          },
+        },
+      ]
+    );
+  };
+
+  if (cargando) {
+    return (
+      <View style={styles.centerBox}>
+        <ActivityIndicator size="large" color={Colors.emerald} />
+      </View>
+    );
+  }
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.screen}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <Stack.Screen
+        options={{
+          title: esEdicion ? 'Editar movimiento' : 'Nuevo movimiento',
+          headerRight: () =>
+            esEdicion ? (
+              <Pressable onPress={handleEliminar} hitSlop={10}>
+                <Ionicons name="trash-outline" size={22} color={Colors.pomerade} />
+              </Pressable>
+            ) : null,
+        }}
+      />
+
+      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+        {/* Selector de Tipo */}
+        <View style={styles.tipoRow}>
+          {(['gasto', 'ingreso', 'transferencia'] as TipoMovimiento[]).map((itemTipo) => {
+            const activo = tipo === itemTipo;
+            const colorActivo =
+              itemTipo === 'gasto'
+                ? Colors.pomerade
+                : itemTipo === 'ingreso'
+                ? Colors.emerald
+                : Colors.blue;
+
+            return (
+              <Pressable
+                key={itemTipo}
+                onPress={() => handleCambiarTipo(itemTipo)}
+                style={[
+                  styles.tipoBtn,
+                  activo && { backgroundColor: `${colorActivo}25`, borderColor: colorActivo },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.tipoBtnText,
+                    activo && { color: colorActivo, fontWeight: '700' },
+                  ]}
+                >
+                  {itemTipo === 'gasto'
+                    ? 'Gasto'
+                    : itemTipo === 'ingreso'
+                    ? 'Ingreso'
+                    : 'Transferencia'}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Importe */}
+        <View style={styles.importeCard}>
+          <Text style={styles.label}>Importe (€)</Text>
+          <TextInput
+            value={importeStr}
+            onChangeText={setImporteStr}
+            placeholder="0.00"
+            placeholderTextColor={Colors.textMuted}
+            keyboardType="decimal-pad"
+            autoFocus={!esEdicion}
+            style={[
+              styles.importeInput,
+              {
+                color:
+                  tipo === 'gasto'
+                    ? Colors.pomerade
+                    : tipo === 'ingreso'
+                    ? Colors.emerald
+                    : Colors.blue,
+              },
+            ]}
+          />
+        </View>
+
+        {/* Cuenta Origen (y Destino si es Transferencia) */}
+        <Text style={styles.sectionLabel}>
+          {tipo === 'transferencia' ? 'Cuenta origen' : 'Cuenta'}
+        </Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsScroll}>
+          {cuentas.map((c) => {
+            const sel = cuentaId === c.id;
+            return (
+              <Pressable
+                key={c.id}
+                onPress={() => setCuentaId(c.id)}
+                style={[styles.chip, sel && styles.chipSelected]}
+              >
+                <Text style={[styles.chipText, sel && styles.chipTextSelected]}>{c.nombre}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        {tipo === 'transferencia' && (
+          <>
+            <Text style={styles.sectionLabel}>Cuenta destino</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.chipsScroll}
+            >
+              {cuentas.map((c) => {
+                const sel = cuentaDestinoId === c.id;
+                return (
+                  <Pressable
+                    key={c.id}
+                    onPress={() => setCuentaDestinoId(c.id)}
+                    style={[styles.chip, sel && styles.chipSelectedBlue]}
+                  >
+                    <Text style={[styles.chipText, sel && styles.chipTextSelectedBlue]}>
+                      {c.nombre}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </>
+        )}
+
+        {/* Categoría (solo Gasto o Ingreso) */}
+        {tipo !== 'transferencia' && (
+          <>
+            <Text style={styles.sectionLabel}>Categoría</Text>
+            <View style={styles.wrapGrid}>
+              {categoriasFiltradas.map((cat) => {
+                const sel = categoriaId === cat.id;
+                const esSub = cat.padre_id !== null;
+                return (
+                  <Pressable
+                    key={cat.id}
+                    onPress={() => setCategoriaId(sel ? null : cat.id)}
+                    style={[
+                      styles.catChip,
+                      sel && {
+                        borderColor: cat.color || Colors.emerald,
+                        backgroundColor: `${cat.color || Colors.emerald}22`,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={(cat.icono as any) || 'pricetag-outline'}
+                      size={15}
+                      color={cat.color || Colors.textSecondary}
+                    />
+                    <Text
+                      style={[
+                        styles.catChipText,
+                        sel && { color: Colors.textPrimary, fontWeight: '700' },
+                      ]}
+                    >
+                      {esSub ? `↳ ${cat.nombre}` : cat.nombre}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </>
+        )}
+
+        {/* Sitio / Lugar de confianza (solo Gasto o Ingreso) */}
+        {tipo !== 'transferencia' && (
+          <>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionLabel}>Sitio / Lugar (opcional)</Text>
+              <Pressable onPress={() => setCreandoLugar((v) => !v)}>
+                <Text style={styles.inlineActionLink}>
+                  {creandoLugar ? 'Cancelar' : '+ Nuevo sitio'}
+                </Text>
+              </Pressable>
+            </View>
+
+            {creandoLugar && (
+              <View style={styles.inlineCreateBox}>
+                <TextInput
+                  value={nuevoLugarNombre}
+                  onChangeText={setNuevoLugarNombre}
+                  placeholder="Nombre (ej. Vinoteca El Rincón)"
+                  placeholderTextColor={Colors.textMuted}
+                  style={styles.textInput}
+                />
+                <View style={styles.inlineCreateFooter}>
+                  <Pressable
+                    onPress={() => setNuevoLugarFavorito((v) => !v)}
+                    style={styles.favToggleBtn}
+                  >
+                    <Ionicons
+                      name={nuevoLugarFavorito ? 'star' : 'star-outline'}
+                      size={16}
+                      color={nuevoLugarFavorito ? Colors.amber : Colors.textSecondary}
+                    />
+                    <Text style={styles.favToggleText}>Marcar favorito</Text>
+                  </Pressable>
+
+                  <Pressable onPress={handleCrearLugarRapido} style={styles.miniSaveBtn}>
+                    <Text style={styles.miniSaveBtnText}>Añadir sitio</Text>
+                  </Pressable>
+                </View>
+              </View>
+            )}
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.chipsScroll}
+            >
+              {lugares.map((lugar) => {
+                const sel = lugarId === lugar.id;
+                return (
+                  <Pressable
+                    key={lugar.id}
+                    onPress={() => setLugarId(sel ? null : lugar.id)}
+                    style={[styles.chip, sel && styles.chipSelected]}
+                  >
+                    <Text style={[styles.chipText, sel && styles.chipTextSelected]}>
+                      {lugar.es_favorito ? '★ ' : ''}
+                      {lugar.nombre}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </>
+        )}
+
+        {/* Fecha, Hora y Estado (Pagado vs Pendiente) */}
+        <View style={styles.rowTwoCols}>
+          <View style={styles.col}>
+            <Text style={styles.sectionLabel}>Fecha (AAAA-MM-DD)</Text>
+            <TextInput
+              value={fecha}
+              onChangeText={setFecha}
+              placeholder="2026-12-15"
+              placeholderTextColor={Colors.textMuted}
+              style={styles.textInput}
+            />
+          </View>
+          <View style={styles.col}>
+            <Text style={styles.sectionLabel}>Hora (opcional)</Text>
+            <TextInput
+              value={hora}
+              onChangeText={setHora}
+              placeholder="15:30"
+              placeholderTextColor={Colors.textMuted}
+              style={styles.textInput}
+            />
+          </View>
+        </View>
+
+        <View style={styles.switchRow}>
+          <View>
+            <Text style={styles.switchTitle}>Marcar como pendiente</Text>
+            <Text style={styles.switchSubtitle}>
+              No afectará al saldo real hasta que lo confirmes
+            </Text>
+          </View>
+          <Switch
+            value={esPendiente}
+            onValueChange={setEsPendiente}
+            trackColor={{ false: Colors.surfaceElevated, true: Colors.amberSoft }}
+            thumbColor={esPendiente ? Colors.amber : Colors.textMuted}
+          />
+        </View>
+
+        {/* Etiquetas */}
+        <Text style={styles.sectionLabel}>Etiquetas</Text>
+        <View style={styles.wrapGrid}>
+          {etiquetas.map((tag) => {
+            const sel = etiquetasSeleccionadas.includes(tag.id);
+            return (
+              <Pressable
+                key={tag.id}
+                onPress={() => toggleEtiqueta(tag.id)}
+                style={[styles.tagChip, sel && styles.tagChipSelected]}
+              >
+                <Text style={[styles.tagChipText, sel && styles.tagChipTextSelected]}>
+                  #{tag.nombre}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <View style={styles.addTagRow}>
+          <TextInput
+            value={nuevaEtiquetaNombre}
+            onChangeText={setNuevaEtiquetaNombre}
+            placeholder="Nueva etiqueta (ej. cena-grupo)..."
+            placeholderTextColor={Colors.textMuted}
+            style={[styles.textInput, { flex: 1 }]}
+            onSubmitEditing={handleAgregarEtiquetaRapida}
+          />
+          <Pressable onPress={handleAgregarEtiquetaRapida} style={styles.addTagBtn}>
+            <Ionicons name="add" size={20} color={Colors.textPrimary} />
+          </Pressable>
+        </View>
+
+        {/* Nota */}
+        <Text style={styles.sectionLabel}>Nota (opcional)</Text>
+        <TextInput
+          value={nota}
+          onChangeText={setNota}
+          placeholder="Detalles adicionales..."
+          placeholderTextColor={Colors.textMuted}
+          style={[styles.textInput, { minHeight: 68, textAlignVertical: 'top' }]}
+          multiline
+        />
+
+        {/* Botón Guardar */}
+        <Pressable
+          onPress={handleGuardar}
+          disabled={guardando}
+          style={({ pressed }) => [
+            styles.saveBtn,
+            pressed && { opacity: 0.85 },
+            guardando && { opacity: 0.5 },
+          ]}
+        >
+          <Text style={styles.saveBtnText}>
+            {guardando
+              ? 'Guardando...'
+              : esEdicion
+              ? 'Guardar cambios'
+              : 'Registrar movimiento'}
+          </Text>
+        </Pressable>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  centerBox: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.background,
+  },
+  scrollContent: {
+    padding: 16,
+    paddingBottom: 44,
+  },
+  tipoRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 14,
+  },
+  tipoBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    alignItems: 'center',
+  },
+  tipoBtnText: {
+    color: Colors.textSecondary,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  importeCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginBottom: 14,
+  },
+  label: {
+    color: Colors.textSecondary,
+    fontSize: 12,
+  },
+  importeInput: {
+    fontSize: 32,
+    fontWeight: '800',
+    marginTop: 4,
+    paddingVertical: 2,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  sectionLabel: {
+    color: Colors.textSecondary,
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: 10,
+    marginBottom: 6,
+  },
+  inlineActionLink: {
+    color: Colors.emerald,
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: 10,
+    marginBottom: 6,
+  },
+  chipsScroll: {
+    marginBottom: 6,
+  },
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginRight: 8,
+  },
+  chipSelected: {
+    backgroundColor: Colors.emeraldSoft,
+    borderColor: Colors.emerald,
+  },
+  chipText: {
+    color: Colors.textSecondary,
+    fontSize: 13,
+  },
+  chipTextSelected: {
+    color: Colors.emerald,
+    fontWeight: '700',
+  },
+  chipSelectedBlue: {
+    backgroundColor: Colors.blueSoft,
+    borderColor: Colors.blue,
+  },
+  chipTextSelectedBlue: {
+    color: Colors.blue,
+    fontWeight: '700',
+  },
+  wrapGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 6,
+  },
+  catChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  catChipText: {
+    color: Colors.textSecondary,
+    fontSize: 12,
+  },
+  inlineCreateBox: {
+    backgroundColor: Colors.surface,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginBottom: 8,
+    gap: 10,
+  },
+  inlineCreateFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  favToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  favToggleText: {
+    color: Colors.textSecondary,
+    fontSize: 12,
+  },
+  miniSaveBtn: {
+    backgroundColor: Colors.emerald,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  miniSaveBtnText: {
+    color: Colors.textOnAccent,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  rowTwoCols: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  col: {
+    flex: 1,
+  },
+  textInput: {
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: Colors.textPrimary,
+    fontSize: 14,
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: Colors.surface,
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginTop: 12,
+  },
+  switchTitle: {
+    color: Colors.textPrimary,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  switchSubtitle: {
+    color: Colors.textMuted,
+    fontSize: 11,
+    marginTop: 2,
+  },
+  tagChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  tagChipSelected: {
+    backgroundColor: Colors.emeraldSoft,
+    borderColor: Colors.emerald,
+  },
+  tagChipText: {
+    color: Colors.textSecondary,
+    fontSize: 12,
+  },
+  tagChipTextSelected: {
+    color: Colors.emerald,
+    fontWeight: '700',
+  },
+  addTagRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 4,
+  },
+  addTagBtn: {
+    backgroundColor: Colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 10,
+    width: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  saveBtn: {
+    backgroundColor: Colors.emerald,
+    borderRadius: 12,
+    paddingVertical: 15,
+    alignItems: 'center',
+    marginTop: 22,
+  },
+  saveBtnText: {
+    color: Colors.textOnAccent,
+    fontSize: 16,
+    fontWeight: '800',
+  },
+});

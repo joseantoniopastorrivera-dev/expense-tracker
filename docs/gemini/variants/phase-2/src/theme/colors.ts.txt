@@ -1,0 +1,28 @@
+export const Colors = {
+  // Acentos principales
+  emerald: '#50C878',
+  emeraldDark: '#2E8B57',
+  emeraldSoft: 'rgba(80, 200, 120, 0.14)',
+
+  pomerade: '#C0392B',
+  pomeradeDark: '#922B21',
+  pomeradeSoft: 'rgba(192, 57, 43, 0.14)',
+
+  // Estados y neutros
+  amber: '#F59E0B',
+  amberSoft: 'rgba(245, 158, 11, 0.14)',
+  blue: '#3B82F6',
+  blueSoft: 'rgba(59, 130, 246, 0.14)',
+
+  // Superficies (Dark Theme por defecto)
+  background: '#0F1115',
+  surface: '#181B20',
+  surfaceElevated: '#22262E',
+  border: '#2A2F3A',
+
+  // Tipografía
+  textPrimary: '#F3F4F6',
+  textSecondary: '#9CA3AF',
+  textMuted: '#6B7280',
+  textOnAccent: '#0B120E',
+} as const;

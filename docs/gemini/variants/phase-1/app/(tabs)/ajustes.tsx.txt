@@ -1,0 +1,327 @@
+// app/(tabs)/ajustes.tsx
+import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { Categoria, Cuenta, FrecuenciaRecurrente, TipoCategoria, TipoCuenta } from '../../src/models';
+import { catalogosService } from '../../src/services/catalogosService';
+import { exportService } from '../../src/services/exportService';
+import { recurrentesService } from '../../src/services/recurrentesService';
+
+export default function AjustesScreen() {
+  const [cuentas, setCuentas] = useState<Cuenta[]>([]);
+  const [categorias, setCategorias] = useState<Categoria[]>([]);
+
+  // Alta rápida de cuenta
+  const [nuevaCuentaNombre, setNuevaCuentaNombre] = useState('');
+  const [nuevaCuentaTipo, setNuevaCuentaTipo] = useState<TipoCuenta>('banco');
+  const [nuevaCuentaSaldo, setNuevaCuentaSaldo] = useState('0');
+
+  // Alta rápida de categoría
+  const [nuevaCatNombre, setNuevaCatNombre] = useState('');
+  const [nuevaCatTipo, setNuevaCatTipo] = useState<TipoCategoria>('gasto');
+
+  // Alta rápida de recurrente
+  const [recImporte, setRecImporte] = useState('');
+  const [recFrecuencia, setRecFrecuencia] = useState<FrecuenciaRecurrente>('mensual');
+  const [recFecha, setRecFecha] = useState(() => new Date().toISOString().slice(0, 10));
+  const [recCuentaId, setRecCuentaId] = useState<number | null>(null);
+  const [recCatId, setRecCatId] = useState<number | null>(null);
+
+  const cargarDatos = useCallback(async () => {
+    const [ctas, cats] = await Promise.all([
+      catalogosService.getCuentas(false),
+      catalogosService.getCategorias(),
+    ]);
+    setCuentas(ctas);
+    setCategorias(cats);
+    if (ctas.length > 0 && !recCuentaId) {
+      setRecCuentaId(ctas[0].id);
+    }
+  }, [recCuentaId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      cargarDatos();
+    }, [cargarDatos])
+  );
+
+  const handleExportarDB = async () => {
+    try {
+      await exportService.exportarBaseDeDatos();
+    } catch (e: any) {
+      Alert.alert('Error al exportar .db', e?.message ?? 'Error desconocido');
+    }
+  };
+
+  const handleExportarCSV = async () => {
+    try {
+      await exportService.exportarCSV();
+    } catch (e: any) {
+      Alert.alert('Error al exportar .csv', e?.message ?? 'Error desconocido');
+    }
+  };
+
+  const handleCrearCuenta = async () => {
+    if (!nuevaCuentaNombre.trim()) return;
+    const saldo = parseFloat(nuevaCuentaSaldo.replace(',', '.')) || 0;
+    try {
+      await catalogosService.crearCuenta(nuevaCuentaNombre, nuevaCuentaTipo, saldo);
+      setNuevaCuentaNombre('');
+      setNuevaCuentaSaldo('0');
+      cargarDatos();
+      Alert.alert('Cuenta creada', 'Ya puedes usarla en tus movimientos.');
+    } catch {
+      Alert.alert('Error', 'Ya existe una cuenta con ese nombre.');
+    }
+  };
+
+  const handleCrearCategoria = async () => {
+    if (!nuevaCatNombre.trim()) return;
+    await catalogosService.crearCategoria(nuevaCatNombre, nuevaCatTipo);
+    setNuevaCatNombre('');
+    cargarDatos();
+    Alert.alert('Categoría creada', 'Añadida al catálogo.');
+  };
+
+  const handleCrearRecurrente = async () => {
+    const importe = parseFloat(recImporte.replace(',', '.'));
+    if (isNaN(importe) || importe <= 0 || !recCuentaId) {
+      Alert.alert('Datos incompletos', 'Revisa el importe y la cuenta.');
+      return;
+    }
+
+    await recurrentesService.crearRecurrente({
+      tipo: 'gasto',
+      importe,
+      cuenta_id: recCuentaId,
+      categoria_id: recCatId,
+      frecuencia: recFrecuencia,
+      proxima_fecha: recFecha,
+    });
+
+    const ejecutados = await recurrentesService.procesarPendientes();
+    setRecImporte('');
+    Alert.alert(
+      'Recurrente guardada',
+      ejecutados > 0
+        ? `Se ha generado ${ejecutados} movimiento vencido automáticamente.`
+        : 'Se ejecutará en la próxima fecha programada.'
+    );
+  };
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      {/*Bloque Exportación Metabase*/}
+      <Text style={styles.sectionTitle}>Exportar datos hacia PC (Metabase)</Text>
+      <View style={styles.card}>
+        <Text style={styles.helperText}>
+          El archivo .db incluye tablas relacionales, índices y la vista v_movimientos_metabase lista para conectar directamente en Metabase.
+        </Text>
+
+        <Pressable style={styles.primaryBtn} onPress={handleExportarDB}>
+          <Ionicons name="server-outline" size={20} color="#121212" />
+          <Text style={styles.primaryBtnText}>Exportar Base de Datos (.db)</Text>
+        </Pressable>
+
+        <Pressable style={styles.secondaryBtn} onPress={handleExportarCSV}>
+          <Ionicons name="document-text-outline" size={20} color="#50C878" />
+          <Text style={styles.secondaryBtnText}>Exportar Tabla Plana (.csv)</Text>
+        </Pressable>
+      </View>
+
+      {/* Bloque Nueva Cuenta */}
+      <Text style={styles.sectionTitle}>Añadir Cuenta</Text>
+      <View style={styles.card}>
+        <TextInput
+          style={styles.input}
+          placeholder="Nombre (ej: Revolut, Hucha...)"
+          placeholderTextColor="#666"
+          value={nuevaCuentaNombre}
+          onChangeText={setNuevaCuentaNombre}
+        />
+        <View style={styles.rowGap}>
+          {(['banco', 'efectivo', 'tarjeta', 'ahorro'] as TipoCuenta[]).map((t) => (
+            <Pressable
+              key={t}
+              style={[styles.miniChip, nuevaCuentaTipo === t && styles.miniChipActive]}
+              onPress={() => setNuevaCuentaTipo(t)}
+            >
+              <Text style={[styles.miniChipText, nuevaCuentaTipo === t && styles.miniChipTextActive]}>
+                {t}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        <TextInput
+          style={styles.input}
+          placeholder="Saldo inicial (€)"
+          placeholderTextColor="#666"
+          keyboardType="decimal-pad"
+          value={nuevaCuentaSaldo}
+          onChangeText={setNuevaCuentaSaldo}
+        />
+        <Pressable style={styles.actionBtn} onPress={handleCrearCuenta}>
+          <Text style={styles.actionBtnText}>Guardar Cuenta</Text>
+        </Pressable>
+      </View>
+
+      {/* Bloque Nueva Categoría */}
+      <Text style={styles.sectionTitle}>Añadir Categoría</Text>
+      <View style={styles.card}>
+        <TextInput
+          style={styles.input}
+          placeholder="Nombre de categoría"
+          placeholderTextColor="#666"
+          value={nuevaCatNombre}
+          onChangeText={setNuevaCatNombre}
+        />
+        <View style={styles.rowGap}>
+          {(['gasto', 'ingreso'] as TipoCategoria[]).map((t) => (
+            <Pressable
+              key={t}
+              style={[styles.miniChip, nuevaCatTipo === t && styles.miniChipActive]}
+              onPress={() => setNuevaCatTipo(t)}
+            >
+              <Text style={[styles.miniChipText, nuevaCatTipo === t && styles.miniChipTextActive]}>
+                {t.toUpperCase()}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        <Pressable style={styles.actionBtn} onPress={handleCrearCategoria}>
+          <Text style={styles.actionBtnText}>Guardar Categoría</Text>
+        </Pressable>
+      </View>
+
+      {/* Bloque Gasto Recurrente */}
+      <Text style={styles.sectionTitle}>Programar Gasto Recurrente</Text>
+      <View style={styles.card}>
+        <TextInput
+          style={styles.input}
+          placeholder="Importe (€) - ej: 9.99"
+          placeholderTextColor="#666"
+          keyboardType="decimal-pad"
+          value={recImporte}
+          onChangeText={setRecImporte}
+        />
+        <View style={styles.rowGap}>
+          {(['semanal', 'mensual', 'anual'] as FrecuenciaRecurrente[]).map((f) => (
+            <Pressable
+              key={f}
+              style={[styles.miniChip, recFrecuencia === f && styles.miniChipActive]}
+              onPress={() => setRecFrecuencia(f)}
+            >
+              <Text style={[styles.miniChipText, recFrecuencia === f && styles.miniChipTextActive]}>
+                {f}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        <TextInput
+          style={styles.input}
+          placeholder="Próxima fecha (YYYY-MM-DD)"
+          placeholderTextColor="#666"
+          value={recFecha}
+          onChangeText={setRecFecha}
+        />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          {categorias
+            .filter((c) => c.tipo === 'gasto')
+            .map((c) => (
+              <Pressable
+                key={`rec-cat-${c.id}`}
+                style={[styles.miniChip, recCatId === c.id && styles.miniChipActive]}
+                onPress={() => setRecCatId(c.id)}
+              >
+                <Text
+                  style={[styles.miniChipText, recCatId === c.id && styles.miniChipTextActive]}
+                >
+                  {c.nombre}
+                </Text>
+              </Pressable>
+            ))}
+        </ScrollView>
+        <Pressable style={styles.actionBtn} onPress={handleCrearRecurrente}>
+          <Text style={styles.actionBtnText}>Programar Recurrente</Text>
+        </Pressable>
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#0D0D0D' },
+  content: { padding: 16, paddingBottom: 48 },
+  sectionTitle: { color: '#E0E0E0', fontSize: 16, fontWeight: '700', marginTop: 14, marginBottom: 8 },
+  card: {
+    backgroundColor: '#161616',
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#262626',
+    gap: 10,
+  },
+  helperText: { color: '#9E9E9E', fontSize: 13, lineHeight: 18 },
+  primaryBtn: {
+    flexDirection: 'row',
+    backgroundColor: '#50C878',
+    paddingVertical: 14,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+  },
+  primaryBtnText: { color: '#121212', fontWeight: '700', fontSize: 15 },
+  secondaryBtn: {
+    flexDirection: 'row',
+    backgroundColor: '#1E1E1E',
+    paddingVertical: 13,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderColor: '#50C878',
+  },
+  secondaryBtnText: { color: '#50C878', fontWeight: '700', fontSize: 14 },
+  input: {
+    backgroundColor: '#1E1E1E',
+    color: '#FFFFFF',
+    padding: 11,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#2E2E2E',
+    fontSize: 14,
+  },
+  rowGap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  miniChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: '#202020',
+    borderWidth: 1,
+    borderColor: '#333',
+    marginRight: 6,
+  },
+  miniChipActive: { backgroundColor: '#50C878', borderColor: '#50C878' },
+  miniChipText: { color: '#CCCCCC', fontSize: 12 },
+  miniChipTextActive: { color: '#121212', fontWeight: '700' },
+  actionBtn: {
+    backgroundColor: '#262626',
+    paddingVertical: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#3A3A3A',
+  },
+  actionBtnText: { color: '#FFFFFF', fontWeight: '600', fontSize: 14 },
+});

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, AppState, Platform, Pressable, Switch, Text } from 'react-native';
+import { Alert, AppState, Platform, Pressable, ScrollView, Switch, Text } from 'react-native';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 
 import RootLayout from '../../app/_layout';
@@ -223,6 +223,62 @@ it('R-019, R-022: history gives pending totals apart and searches without accent
   expect(textos()).toContain('2 registros');
   expect(textos()).toContain('-10,00 €');
   expect(textos()).toContain('Pendiente, sin contar arriba: +0,00 € | -25,00 €');
+});
+
+describe('R-036: a failed load', () => {
+  beforeEach(() => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  it('hides the false balance of the home screen until a retry works', async () => {
+    jest
+      .spyOn(movimientosService, 'obtenerSaldosCuentas')
+      .mockRejectedValueOnce(new Error('disk error'));
+    await abrir(<InicioScreen />);
+    expect(textos()).toContain('No se pudieron cargar los datos.');
+    expect(textos()).not.toContain('Balance total disponible');
+
+    await pulsar('Reintentar');
+    expect(textos()).toContain('Balance total disponible');
+  });
+
+  it('hides the false totals of the history until a retry works', async () => {
+    jest.spyOn(movimientosService, 'listar').mockRejectedValueOnce(new Error('disk error'));
+    await abrir(<HistorialScreen />);
+    expect(textos()).toContain('No se pudieron cargar los datos.');
+    expect(textos()).not.toContain('0 registros');
+
+    await pulsar('Reintentar');
+    expect(textos()).toContain('0 registros');
+  });
+
+  it('warns in the settings and keeps the export at hand', async () => {
+    jest.spyOn(cuentasService, 'listar').mockRejectedValueOnce(new Error('disk error'));
+    await abrir(<AjustesScreen />);
+    expect(textos()).toContain('No se pudieron cargar los datos.');
+    expect(textos()).toContain('Exportar Base de Datos (.db)');
+
+    await pulsar('Reintentar');
+    expect(textos()).not.toContain('No se pudieron cargar los datos.');
+    expect(textos()).toContain('Cuentas (3)');
+  });
+});
+
+describe('taps with the keyboard open', () => {
+  // Without this property, the first tap inside the list only closes the keyboard.
+  const listas = () =>
+    pantalla.root.findAllByType(ScrollView).map((s) => s.props.keyboardShouldPersistTaps);
+
+  it('R-033: reach the accounts of a new transaction', async () => {
+    await abrir(<NuevoMovimientoScreen />);
+    await pulsar('Transferencia');
+    expect(listas()).toEqual(listas().map(() => 'handled'));
+  });
+
+  it('R-033: reach the sections of the settings', async () => {
+    await abrir(<AjustesScreen />);
+    expect(listas()).toEqual(listas().map(() => 'handled'));
+  });
 });
 
 describe('history', () => {

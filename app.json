@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "expense-tracker",
+    "name": "Control de Gastos",
     "slug": "expense-tracker",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",

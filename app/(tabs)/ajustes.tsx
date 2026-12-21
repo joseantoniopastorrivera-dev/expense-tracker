@@ -1,5 +1,5 @@
 // app/(tabs)/ajustes.tsx
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -85,7 +85,10 @@ export default function AjustesScreen() {
       );
       setRecurrentes(recs);
 
-      setRecCuentaId((prev) => prev ?? cts.find((c) => c.activa)?.id ?? null);
+      // Drops a selection that its chips no longer show
+      const activas = cts.filter((c) => c.activa);
+      setRecCuentaId((prev) => (activas.find((c) => c.id === prev) ?? activas[0])?.id ?? null);
+      setRecCategoriaId((prev) => cats.find((c) => c.id === prev)?.id ?? null);
     } catch (error) {
       console.error('Error cargando ajustes:', error);
     } finally {
@@ -133,11 +136,18 @@ export default function AjustesScreen() {
   };
 
   // --- ACCIONES CATÁLOGOS ---
+  // A ref, because a second tap can arrive before a state change renders
+  const guardando = useRef(false);
+
   const guardar = async (accion: () => Promise<unknown>, mensaje: string) => {
+    if (guardando.current) return;
+    guardando.current = true;
     try {
       await accion();
     } catch (error) {
       Alert.alert('No se pudo guardar', mensajeDeError(error, mensaje));
+    } finally {
+      guardando.current = false;
     }
     cargarCatalogos();
   };
@@ -199,10 +209,10 @@ export default function AjustesScreen() {
     const importe = parseImporte(recImporte);
     const dia = Number(recDia);
 
-    if (!concepto || importe === null || importe <= 0 || !recCuentaId) {
+    if (!concepto || importe === null || importe <= 0 || !recCuentaId || !recCategoriaId) {
       Alert.alert(
         'Datos incompletos',
-        'Indica concepto, importe válido y cuenta.'
+        'Indica concepto, importe válido, cuenta y categoría.'
       );
       return;
     }
@@ -416,7 +426,8 @@ export default function AjustesScreen() {
                     style={[styles.input, { flex: 1 }]}
                     placeholder="Saldo ini."
                     placeholderTextColor={Colors.textMuted}
-                    keyboardType="decimal-pad"
+                    // A debt needs the minus sign, which decimal-pad lacks on both systems
+                    keyboardType={Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'numeric'}
                     value={nuevaCuentaSaldo}
                     onChangeText={setNuevaCuentaSaldo}
                   />

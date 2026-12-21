@@ -108,7 +108,12 @@ export default function HistorialScreen() {
     if (params.lugarId) {
       setLugarId(Number(params.lugarId));
     }
-  }, [params.estado, params.lugarId]);
+    // Clears them, so the next tap on the banner counts as a change. Empty strings,
+    // because useLocalSearchParams turns undefined into the text "undefined".
+    if (params.estado || params.lugarId) {
+      router.setParams({ estado: '', lugarId: '' });
+    }
+  }, [params.estado, params.lugarId, router]);
 
   const cargarDatos = useCallback(async () => {
     const filtros: FiltrosMovimiento = {

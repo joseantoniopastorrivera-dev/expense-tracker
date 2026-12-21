@@ -21,7 +21,7 @@ import { hoyISO } from '../utils/fechas';
 // The first render also loads React Native, which is slow in CI.
 jest.setTimeout(30_000);
 
-const mockParams: { id?: string } = {};
+const mockParams: { id?: string; estado?: string } = {};
 const mockBack = jest.fn();
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
@@ -31,7 +31,11 @@ jest.mock('expo-router', () => {
     Stack: Object.assign(() => null, { Screen: () => null }),
     useFocusEffect: (efecto: () => void) => useEffect(efecto, [efecto]),
     useLocalSearchParams: () => mockParams,
-    useRouter: () => ({ back: mockBack, push: jest.fn() }),
+    useRouter: () => ({
+      back: mockBack,
+      push: jest.fn(),
+      setParams: (params: object) => Object.assign(mockParams, params),
+    }),
   };
 });
 
@@ -105,6 +109,7 @@ async function abrirMenu() {
 
 beforeEach(() => {
   delete mockParams.id;
+  delete mockParams.estado;
   mockBack.mockClear();
   jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
 });
@@ -228,6 +233,18 @@ describe('history', () => {
     const [, , botones, opciones] = await abrirMenu();
     expect(botones?.map((b) => b.text)).toEqual(['Marcar como pagado', 'Eliminar', 'Cancelar']);
     expect(opciones).toEqual({ cancelable: true });
+  });
+
+  it('R-037: the pending banner filters again after clearing the filter', async () => {
+    mockParams.estado = 'pendiente';
+    await abrir(<HistorialScreen />);
+    await pulsar('Limpiar');
+    expect(textos()).not.toContain('Estado: pendiente ×');
+
+    mockParams.estado = 'pendiente';
+    await act(async () => pantalla.update(<HistorialScreen />));
+    await esperar();
+    expect(textos()).toContain('Estado: pendiente ×');
   });
 });
 

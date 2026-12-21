@@ -416,7 +416,8 @@ export default function AjustesScreen() {
                     style={[styles.input, { flex: 1 }]}
                     placeholder="Saldo ini."
                     placeholderTextColor={Colors.textMuted}
-                    keyboardType="decimal-pad"
+                    // A debt needs the minus sign, which decimal-pad lacks on both systems
+                    keyboardType={Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'numeric'}
                     value={nuevaCuentaSaldo}
                     onChangeText={setNuevaCuentaSaldo}
                   />

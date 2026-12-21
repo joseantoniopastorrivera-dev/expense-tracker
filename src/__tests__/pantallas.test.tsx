@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, AppState, Pressable, Switch, Text } from 'react-native';
+import { Alert, AppState, Platform, Pressable, Switch, Text } from 'react-native';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 
 import RootLayout from '../../app/_layout';
@@ -230,6 +230,16 @@ describe('settings', () => {
       { concepto: 'Sueldo', importe: 150000, dia_ejecucion: 31, categoria_nombre: 'Nómina' },
     ]);
     expect(textos()).toContain('Recurrentes (1)');
+  });
+
+  it.each([
+    ['ios', 'numbers-and-punctuation'],
+    ['android', 'numeric'],
+  ] as const)('R-030: the opening balance on %s uses a keyboard with a minus sign', async (os, teclado) => {
+    jest.replaceProperty(Platform, 'OS', os);
+    await abrir(<AjustesScreen />);
+
+    expect(campo('Saldo ini.').props.keyboardType).toBe(teclado);
   });
 });
 

@@ -1,5 +1,7 @@
-import { getDatabase } from '../db/database'; // Ajusta la ruta si tu conexión está en schema.ts o index.ts
+import type { SQLiteBindValue } from 'expo-sqlite';
+import { enTransaccion, escribir, getDatabase } from '../db/database';
 import { Cuenta, Categoria, Lugar, Etiqueta } from '../models';
+import { ErrorValidacion } from './validacion';
 
 // ============================================================================
 // 1. CUENTAS
@@ -20,8 +22,7 @@ export const cuentasService = {
   },
 
   async crear(data: Omit<Cuenta, 'id'>): Promise<number> {
-    const db = await getDatabase();
-    const result = await db.runAsync(
+    const result = await escribir(
       'INSERT INTO cuentas (nombre, tipo, saldo_inicial, activa) VALUES (?, ?, ?, ?)',
       [data.nombre.trim(), data.tipo, data.saldo_inicial ?? 0, data.activa ?? 1]
     );
@@ -29,9 +30,8 @@ export const cuentasService = {
   },
 
   async actualizar(id: number, data: Partial<Omit<Cuenta, 'id'>>): Promise<void> {
-    const db = await getDatabase();
     const campos: string[] = [];
-    const valores: any[] = [];
+    const valores: SQLiteBindValue[] = [];
 
     if (data.nombre !== undefined) {
       campos.push('nombre = ?');
@@ -53,13 +53,29 @@ export const cuentasService = {
     if (campos.length === 0) return;
     valores.push(id);
 
-    await db.runAsync(`UPDATE cuentas SET ${campos.join(', ')} WHERE id = ?`, valores);
+    await escribir(`UPDATE cuentas SET ${campos.join(', ')} WHERE id = ?`, valores);
   },
 
   // Borrado lógico recomendado para no romper el historial de movimientos
   async desactivar(id: number): Promise<void> {
-    const db = await getDatabase();
-    await db.runAsync('UPDATE cuentas SET activa = 0 WHERE id = ?', [id]);
+    await escribir('UPDATE cuentas SET activa = 0 WHERE id = ?', [id]);
+  },
+
+  async eliminar(id: number): Promise<void> {
+    await enTransaccion(async (db) => {
+      const uso = await db.getFirstAsync(
+        `SELECT 1 FROM movimientos WHERE cuenta_id = ? OR cuenta_destino_id = ?
+         UNION ALL
+         SELECT 1 FROM recurrentes WHERE cuenta_id = ? OR cuenta_destino_id = ?`,
+        [id, id, id, id]
+      );
+      if (uso) {
+        throw new ErrorValidacion(
+          'La cuenta tiene movimientos o recurrentes. Desactívala para ocultarla sin perder el historial.'
+        );
+      }
+      await db.runAsync('DELETE FROM cuentas WHERE id = ?', [id]);
+    });
   },
 };
 
@@ -103,8 +119,7 @@ export const categoriasService = {
   },
 
   async crear(data: Omit<Categoria, 'id'>): Promise<number> {
-    const db = await getDatabase();
-    const result = await db.runAsync(
+    const result = await escribir(
       'INSERT INTO categorias (nombre, padre_id, tipo, icono, color) VALUES (?, ?, ?, ?, ?)',
       [data.nombre.trim(), data.padre_id ?? null, data.tipo, data.icono, data.color]
     );
@@ -112,9 +127,8 @@ export const categoriasService = {
   },
 
   async actualizar(id: number, data: Partial<Omit<Categoria, 'id'>>): Promise<void> {
-    const db = await getDatabase();
     const campos: string[] = [];
-    const valores: any[] = [];
+    const valores: SQLiteBindValue[] = [];
 
     if (data.nombre !== undefined) {
       campos.push('nombre = ?');
@@ -140,13 +154,24 @@ export const categoriasService = {
     if (campos.length === 0) return;
     valores.push(id);
 
-    await db.runAsync(`UPDATE categorias SET ${campos.join(', ')} WHERE id = ?`, valores);
+    await escribir(`UPDATE categorias SET ${campos.join(', ')} WHERE id = ?`, valores);
   },
 
   async eliminar(id: number): Promise<void> {
-    const db = await getDatabase();
-    // Si tiene subcategorías o movimientos asociados, SQLite lanzará error de FK si está protegido
-    await db.runAsync('DELETE FROM categorias WHERE id = ?', [id]);
+    await enTransaccion(async (db) => {
+      const uso = await db.getFirstAsync(
+        `SELECT 1 FROM movimientos WHERE categoria_id = ?
+         UNION ALL SELECT 1 FROM recurrentes WHERE categoria_id = ?
+         UNION ALL SELECT 1 FROM categorias WHERE padre_id = ?`,
+        [id, id, id]
+      );
+      if (uso) {
+        throw new ErrorValidacion(
+          'La categoría tiene movimientos, recurrentes o subcategorías. Cámbialos de categoría antes de eliminarla.'
+        );
+      }
+      await db.runAsync('DELETE FROM categorias WHERE id = ?', [id]);
+    });
   },
 };
 
@@ -158,7 +183,7 @@ export const lugaresService = {
   async listar(filtros?: { categoriaId?: number; busqueda?: string }): Promise<Lugar[]> {
     const db = await getDatabase();
     const condiciones: string[] = [];
-    const valores: any[] = [];
+    const valores: SQLiteBindValue[] = [];
 
     if (filtros?.categoriaId) {
       condiciones.push('categoria_id = ?');
@@ -178,8 +203,7 @@ export const lugaresService = {
   },
 
   async crear(data: Omit<Lugar, 'id'>): Promise<number> {
-    const db = await getDatabase();
-    const result = await db.runAsync(
+    const result = await escribir(
       'INSERT INTO lugares (nombre, categoria_id, es_favorito, notas) VALUES (?, ?, ?, ?)',
       [data.nombre.trim(), data.categoria_id ?? null, data.es_favorito ? 1 : 0, data.notas ?? null]
     );
@@ -187,9 +211,8 @@ export const lugaresService = {
   },
 
   async actualizar(id: number, data: Partial<Omit<Lugar, 'id'>>): Promise<void> {
-    const db = await getDatabase();
     const campos: string[] = [];
-    const valores: any[] = [];
+    const valores: SQLiteBindValue[] = [];
 
     if (data.nombre !== undefined) {
       campos.push('nombre = ?');
@@ -211,20 +234,18 @@ export const lugaresService = {
     if (campos.length === 0) return;
     valores.push(id);
 
-    await db.runAsync(`UPDATE lugares SET ${campos.join(', ')} WHERE id = ?`, valores);
+    await escribir(`UPDATE lugares SET ${campos.join(', ')} WHERE id = ?`, valores);
   },
 
   async alternarFavorito(id: number): Promise<void> {
-    const db = await getDatabase();
-    await db.runAsync(
+    await escribir(
       'UPDATE lugares SET es_favorito = CASE WHEN es_favorito = 1 THEN 0 ELSE 1 END WHERE id = ?',
       [id]
     );
   },
 
   async eliminar(id: number): Promise<void> {
-    const db = await getDatabase();
-    await db.runAsync('DELETE FROM lugares WHERE id = ?', [id]);
+    await escribir('DELETE FROM lugares WHERE id = ?', [id]);
   },
 };
 
@@ -244,26 +265,22 @@ export const etiquetasService = {
 - Ideal para inputs rápidos de tags al registrar un movimiento.
    */
   async obtenerOCrear(nombre: string): Promise<Etiqueta> {
-    const db = await getDatabase();
-    const limpio = nombre.trim().toLowerCase();
+    const limpio = nombre.trim();
+    if (!limpio) throw new ErrorValidacion('Escribe el nombre de la etiqueta.');
 
-    const existente = await db.getFirstAsync<Etiqueta>(
-      'SELECT * FROM etiquetas WHERE LOWER(nombre) = ?',
-      [limpio]
-    );
+    return enTransaccion(async (db) => {
+      // Compares in JavaScript because LOWER() in SQLite ignores accented letters.
+      const etiquetas = await db.getAllAsync<Etiqueta>('SELECT * FROM etiquetas');
+      const existente = etiquetas.find((e) => e.nombre.toLowerCase() === limpio.toLowerCase());
+      if (existente) return existente;
 
-    if (existente) return existente;
-
-    const result = await db.runAsync('INSERT INTO etiquetas (nombre) VALUES (?)', [nombre.trim()]);
-    return {
-      id: result.lastInsertRowId,
-      nombre: nombre.trim(),
-    };
+      const result = await db.runAsync('INSERT INTO etiquetas (nombre) VALUES (?)', [limpio]);
+      return { id: result.lastInsertRowId, nombre: limpio };
+    });
   },
 
   async eliminar(id: number): Promise<void> {
-    const db = await getDatabase();
-    await db.runAsync('DELETE FROM movimiento_etiquetas WHERE etiqueta_id = ?', [id]);
-    await db.runAsync('DELETE FROM etiquetas WHERE id = ?', [id]);
+    // ON DELETE CASCADE also removes it from its transactions
+    await escribir('DELETE FROM etiquetas WHERE id = ?', [id]);
   },
 };

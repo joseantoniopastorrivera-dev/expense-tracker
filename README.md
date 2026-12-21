@@ -1,40 +1,137 @@
-# Welcome to your Expo app 👋
+<p align="center">
+  <img src="docs/gemini/imagen-prototipo-app.png" alt="Target design of the app: the home screen with balances on an iPhone and the new transaction form on an Android phone" width="100%">
+</p>
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+<p align="center"><b>Expense Tracker: an offline expense app for Android and iOS that keeps every record on the phone and exports it for analysis in Metabase.</b></p>
 
-## Get started
+<p align="center">Target design, generated with Gemini. The current build has the same screens in a light theme.</p>
 
-1. Install dependencies
+---
 
-   ```bash
-   npm install
-   ```
+## About the project
 
-2. Start the app
+Two people use the app, one phone each. It needs no account, server or connection: SQLite stores the data on the phone, and a `.db` or `.csv` export takes it to a PC.
 
-   ```bash
-    npx expo start
-   ```
+The project is also an experiment. Gemini wrote all the initial code across separate chats, and that code went into the repository untouched. From there, an audit logged each problem, and small pull requests fixed them with tests. [The review](#the-review) tells that story.
 
-In the output, you'll find options to open the app in a
+**Status:** in development. CI type-checks, tests and bundles the app on every pull request; the check on real phones is in progress.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+---
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+## Features
 
-## Learn more
+- **Transactions:** record expenses, income and transfers, with optional time, place, tags and note.
+- **Balances:** see the real balance of each account, with pending transactions kept apart.
+- **History:** search by note, place or category, and combine filters.
+- **Recurring rules:** create daily, weekly, monthly or yearly transactions when they fall due.
+- **Trusted places:** list favourite places first, and add new ones from the form.
+- **Export:** share the full database, or a CSV for the week, the month or the whole history.
 
-To learn more about developing your project with Expo, look at the following resources:
+The interface is in Spanish.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+---
 
-## Join the community
+## Stack
 
-Join our community of developers creating universal apps.
+| Area | Technology |
+| --- | --- |
+| App | React Native 0.76, Expo SDK 52, TypeScript in strict mode |
+| Navigation | Expo Router |
+| Storage | SQLite through `expo-sqlite` |
+| Export | `expo-file-system`, `expo-sharing` |
+| Tests | Jest, running the real SQL on Node's built-in SQLite |
+| CI | GitHub Actions |
+| Analysis | Metabase, reading the exported `.db` |
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+---
+
+## How it works
+
+```mermaid
+flowchart LR
+  UI["Screens<br>app/"] --> S["Services<br>src/services/"]
+  S --> DB[("SQLite<br>src/db/")]
+  DB --> E["Export<br>.db or .csv"]
+  E --> M["Metabase<br>on a PC"]
+```
+
+- **Money in integer cents:** sums stay exact, with no floating-point drift.
+- **Two layers of validation:** the services explain the error to the user, and `CHECK` constraints protect the database.
+- **One write at a time:** a queue stops overlapping transactions from cancelling each other.
+- **Views for analysis:** Metabase reads transactions already joined with their accounts, categories, places and tags.
+
+[Architecture](docs/architecture.md) covers the schema and the business rules.
+
+---
+
+## Getting started
+
+You need Node 22.13 or later. Android builds also need Android Studio; iOS builds need a Mac with Xcode.
+
+```bash
+git clone https://github.com/joseantoniopastorrivera-dev/expense-tracker.git
+cd expense-tracker
+npm install
+npx expo run:android   # or: npx expo run:ios
+```
+
+Run the same checks as CI:
+
+```bash
+npx tsc --noEmit
+npm test
+npx expo export --platform android --platform ios
+```
+
+---
+
+## The review
+
+Each Gemini chat wrote one layer without seeing the others, so the first version neither compiled nor started. These are some of the problems that the audit found and fixed:
+
+| Problem | Before | After |
+| --- | --- | --- |
+| Type check | 38 errors | 0 errors |
+| Typing `1.234,56` | Saves 1.23 € | Saves 1,234.56 € |
+| Two simultaneous transactions | Saves neither | Saves both |
+| Transfer without a target account | Money disappears | Rejected |
+| Monthly rule due on the 31st | 31 Jan, 28 Feb, 28 Mar | 31 Jan, 28 Feb, 31 Mar |
+
+- [Audit board](docs/revision.md): every finding, with its severity and status.
+- [Original chats](docs/gemini/): the Gemini conversations, in Spanish.
+- [Changes since the original code](https://github.com/joseantoniopastorrivera-dev/expense-tracker/compare/39c4315...main): the full diff.
+
+---
+
+## Repository layout
+
+<details>
+<summary><b>Files and folders</b></summary>
+
+| Path | Purpose |
+| --- | --- |
+| `app/` | Screens and navigation |
+| `src/services/` | Business logic: transactions, catalogues, recurring rules and export |
+| `src/db/` | Connection, schema, seed data and Metabase views |
+| `src/components/` | Reusable interface parts |
+| `src/utils/` | Pure functions for amounts, dates and text |
+| `docs/` | Architecture, audit board and original chats |
+| `.github/workflows/ci.yml` | Type check, tests and bundle |
+
+</details>
+
+The domain keeps its Spanish names (`cuentas`, `movimientos`, `lugares`) until a planned rename to English.
+
+---
+
+## Maintainer
+
+| | Name | GitHub | Role |
+| --- | --- | --- | --- |
+| <img src="https://github.com/joseantoniopastorrivera-dev.png?size=120" width="60" height="60" alt="José Antonio Pastor Rivera"> | **José Antonio Pastor Rivera** | [@joseantoniopastorrivera-dev](https://github.com/joseantoniopastorrivera-dev) | Creator |
+
+---
+
+## License
+
+MIT. See [LICENSE](LICENSE).

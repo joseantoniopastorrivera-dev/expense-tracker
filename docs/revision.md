@@ -51,6 +51,7 @@ Severity: critical / important / minor. Status: pending / fixed / discarded.
 | R-037 | Minor | `app/(tabs)/historial.tsx:111` | The pending banner filters the history only once: after the user clears the filter, the route parameter keeps its value and the effect does not run again. | fixed |
 | R-038 | Minor | `app/(tabs)/historial.tsx:144` | Every keystroke starts a load and any response overwrites the list, so a slow earlier search can replace the results of the latest one. | fixed |
 | R-039 | Minor | `app/(tabs)/historial.tsx:241` | Deleting a transaction has no `try/catch`, so a failure shows no message. | fixed |
+| R-040 | Minor | `package.json`, `app.json` | Both files declare version 1.0.0, the Expo template's default, although the app has no release and no run on a phone. Two copies can also drift apart. Keep 0.1.0 in `package.json` only; Expo reads it from there. | fixed |
 
 R-001 hides deeper type errors: once an import fails, its uses go unchecked. Run `tsc` again after fixing it.
 

@@ -19,7 +19,7 @@ const ultimoCSV = () => jest.mocked(FileSystem.writeAsStringAsync).mock.lastCall
 beforeEach(async () => {
   await movimientosService.crear({
     tipo: 'gasto',
-    importe: 12.5,
+    importe: 1250,
     fecha: '2026-06-10',
     hora: null,
     estado: 'pagado',

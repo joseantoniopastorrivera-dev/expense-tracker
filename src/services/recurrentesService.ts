@@ -38,9 +38,14 @@ function obtenerHoyLocal(): string {
 /**
 
 - Calcula la siguiente fecha YYYY-MM-DD evitando desbordamientos de fin de mes
-- (ej. 31 enero + 1 mes -> 28/29 febrero en lugar de marzo).
+- (ej. 31 enero + 1 mes -> 28/29 febrero en lugar de marzo). Las reglas por meses
+- vuelven a diaEjecucion en cuanto el mes lo permite (28 febrero -> 31 marzo).
  */
-function calcularSiguienteFecha(fechaStr: string, frecuencia: string): string {
+function calcularSiguienteFecha(
+  fechaStr: string,
+  frecuencia: string,
+  diaEjecucion: number
+): string {
   const [anioStr, mesStr, diaStr] = fechaStr.split('-');
   let anio = parseInt(anioStr, 10);
   let mes = parseInt(mesStr, 10) - 1; // 0-indexed
@@ -52,7 +57,7 @@ function calcularSiguienteFecha(fechaStr: string, frecuencia: string): string {
     const nuevoMes = ((totalMeses % 12) + 12) % 12;
     // Último día del mes destino
     const ultimoDiaMes = new Date(nuevoAnio, nuevoMes + 1, 0).getDate();
-    const diaAjustado = Math.min(diaOriginal, ultimoDiaMes);
+    const diaAjustado = Math.min(diaEjecucion, ultimoDiaMes);
     return `${nuevoAnio}-${String(nuevoMes + 1).padStart(2, '0')}-${String(diaAjustado).padStart(2, '0')}`;
   };
 
@@ -115,14 +120,18 @@ export const recurrentesService = {
     const db = await getDatabase();
     const result = await db.runAsync(
       `INSERT INTO recurrentes (
-        tipo, importe, cuenta_id, categoria_id, frecuencia, proxima_fecha, activa
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        concepto, tipo, importe, cuenta_id, cuenta_destino_id, categoria_id,
+        frecuencia, dia_ejecucion, proxima_fecha, activa
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
+        data.concepto.trim(),
         data.tipo,
         Math.abs(data.importe),
         data.cuenta_id,
+        data.cuenta_destino_id ?? null,
         data.categoria_id ?? null,
         data.frecuencia,
+        data.dia_ejecucion,
         data.proxima_fecha,
         data.activa ?? 1,
       ]
@@ -135,6 +144,10 @@ export const recurrentesService = {
     const campos: string[] = [];
     const valores: any[] = [];
 
+    if (data.concepto !== undefined) {
+      campos.push('concepto = ?');
+      valores.push(data.concepto.trim());
+    }
     if (data.tipo !== undefined) {
       campos.push('tipo = ?');
       valores.push(data.tipo);
@@ -147,6 +160,10 @@ export const recurrentesService = {
       campos.push('cuenta_id = ?');
       valores.push(data.cuenta_id);
     }
+    if (data.cuenta_destino_id !== undefined) {
+      campos.push('cuenta_destino_id = ?');
+      valores.push(data.cuenta_destino_id);
+    }
     if (data.categoria_id !== undefined) {
       campos.push('categoria_id = ?');
       valores.push(data.categoria_id);
@@ -154,6 +171,10 @@ export const recurrentesService = {
     if (data.frecuencia !== undefined) {
       campos.push('frecuencia = ?');
       valores.push(data.frecuencia);
+    }
+    if (data.dia_ejecucion !== undefined) {
+      campos.push('dia_ejecucion = ?');
+      valores.push(data.dia_ejecucion);
     }
     if (data.proxima_fecha !== undefined) {
       campos.push('proxima_fecha = ?');
@@ -200,11 +221,8 @@ export const recurrentesService = {
     const db = await getDatabase();
     const hoy = obtenerHoyLocal();
 
-    const vencidas = await db.getAllAsync<Recurrente & { categoria_nombre?: string | null }>(
-      `SELECT r.*, cat.nombre AS categoria_nombre
-       FROM recurrentes r
-       LEFT JOIN categorias cat ON r.categoria_id = cat.id
-       WHERE r.activa = 1 AND r.proxima_fecha <= ?`,
+    const vencidas = await db.getAllAsync<Recurrente>(
+      'SELECT * FROM recurrentes WHERE activa = 1 AND proxima_fecha <= ?',
       [hoy]
     );
 
@@ -221,29 +239,30 @@ export const recurrentesService = {
         const MAX_ITERACIONES = 365; // Evita bucles infinitos ante datos corruptos
 
         while (fechaIteracion <= hoy && iteracionesSeguridad < MAX_ITERACIONES) {
-          const notaAuto = regla.categoria_nombre
-            ? `Recurrente: ${regla.categoria_nombre}`
-            : 'Movimiento recurrente';
-
           await db.runAsync(
             `INSERT INTO movimientos (
               tipo, importe, fecha, hora, estado,
               cuenta_id, cuenta_destino_id, categoria_id, lugar_id, nota, recurrente_id
-            ) VALUES (?, ?, ?, NULL, ?, ?, NULL, ?, NULL, ?, ?)`,
+            ) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, NULL, ?, ?)`,
             [
               regla.tipo,
               regla.importe,
               fechaIteracion,
               estadoPorDefecto,
               regla.cuenta_id,
-              regla.categoria_id ?? null,
-              notaAuto,
+              regla.cuenta_destino_id,
+              regla.categoria_id,
+              regla.concepto,
               regla.id,
             ]
           );
 
           movimientosGenerados++;
-          fechaIteracion = calcularSiguienteFecha(fechaIteracion, regla.frecuencia);
+          fechaIteracion = calcularSiguienteFecha(
+            fechaIteracion,
+            regla.frecuencia,
+            regla.dia_ejecucion
+          );
           iteracionesSeguridad++;
         }
 

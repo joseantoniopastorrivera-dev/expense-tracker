@@ -8,7 +8,7 @@ export interface Cuenta {
   id: number;
   nombre: string;
   tipo: TipoCuenta;
-  saldo_inicial: number;
+  saldo_inicial: number; // Céntimos enteros
   activa: number; // 1 = true, 0 = false (SQLite boolean)
 }
 
@@ -31,11 +31,14 @@ export interface Lugar {
 
 export interface Recurrente {
   id: number;
+  concepto: string;
   tipo: TipoMovimiento;
-  importe: number;
+  importe: number; // Céntimos enteros
   cuenta_id: number;
+  cuenta_destino_id: number | null; // Solo para tipo === 'transferencia'
   categoria_id: number | null;
   frecuencia: FrecuenciaRecurrente;
+  dia_ejecucion: number; // 1-31: día al que vuelven las reglas mensuales y anuales
   proxima_fecha: string; // YYYY-MM-DD
   activa: number; // 1 = true, 0 = false
 }
@@ -43,7 +46,7 @@ export interface Recurrente {
 export interface Movimiento {
   id: number;
   tipo: TipoMovimiento;
-  importe: number;
+  importe: number; // Céntimos enteros
   fecha: string; // YYYY-MM-DD
   hora: string | null; // HH:MM
   estado: EstadoMovimiento;

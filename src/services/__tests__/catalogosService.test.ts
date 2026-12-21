@@ -4,7 +4,7 @@ import { movimientosService } from '../movimientosService';
 
 afterEach(closeDatabase);
 
-it.failing('R-014: refuses to delete a category in use', async () => {
+it('R-014: refuses to delete a category in use', async () => {
   const [categoria] = await categoriasService.listar('gasto');
   await movimientosService.crear({
     tipo: 'gasto',

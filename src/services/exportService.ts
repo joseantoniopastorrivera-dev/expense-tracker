@@ -223,7 +223,7 @@ export const exportService = {
         escaparCeldaCSV(f.hora, separador),
         escaparCeldaCSV(f.tipo, separador),
         escaparCeldaCSV(f.estado, separador),
-        escaparCeldaCSV(f.importe.toFixed(2), separador),
+        escaparCeldaCSV((f.importe / 100).toFixed(2), separador),
         escaparCeldaCSV(f.cuenta, separador),
         escaparCeldaCSV(f.cuenta_destino, separador),
         escaparCeldaCSV(f.categoria_padre, separador),

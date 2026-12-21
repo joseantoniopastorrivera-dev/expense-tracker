@@ -309,49 +309,16 @@ export const movimientosService = {
    */
   async obtenerSaldosCuentas(soloActivas: boolean = true): Promise<SaldoCuenta[]> {
     const db = await getDatabase();
-    const filtroActiva = soloActivas ? 'WHERE c.activa = 1' : '';
+    const filtroActiva = soloActivas ? 'WHERE activa = 1' : '';
 
-    const sql = `
-      SELECT
-        c.id AS cuenta_id,
-        c.nombre,
-        c.tipo,
-        c.saldo_inicial,
-        -- Movimientos pagados
-        c.saldo_inicial + COALESCE(SUM(
-          CASE
-            WHEN m.estado = 'pagado' AND m.tipo = 'ingreso' AND m.cuenta_id = c.id THEN m.importe
-            WHEN m.estado = 'pagado' AND m.tipo = 'gasto' AND m.cuenta_id = c.id THEN -m.importe
-            WHEN m.estado = 'pagado' AND m.tipo = 'transferencia' AND m.cuenta_id = c.id THEN -m.importe
-            WHEN m.estado = 'pagado' AND m.tipo = 'transferencia' AND m.cuenta_destino_id = c.id THEN m.importe
-            ELSE 0
-          END
-        ), 0) AS saldo_actual,
-        -- Todos los movimientos (pagados + pendientes)
-        c.saldo_inicial + COALESCE(SUM(
-          CASE
-            WHEN m.tipo = 'ingreso' AND m.cuenta_id = c.id THEN m.importe
-            WHEN m.tipo = 'gasto' AND m.cuenta_id = c.id THEN -m.importe
-            WHEN m.tipo = 'transferencia' AND m.cuenta_id = c.id THEN -m.importe
-            WHEN m.tipo = 'transferencia' AND m.cuenta_destino_id = c.id THEN m.importe
-            ELSE 0
-          END
-        ), 0) AS saldo_proyectado
-      FROM cuentas c
-      LEFT JOIN movimientos m ON (m.cuenta_id = c.id OR m.cuenta_destino_id = c.id)
+    return await db.getAllAsync<SaldoCuenta>(
+      `SELECT
+        cuenta_id, nombre, tipo, saldo_inicial, saldo_actual, saldo_proyectado,
+        saldo_proyectado - saldo_actual AS total_pendiente
+      FROM v_saldos_cuentas
       ${filtroActiva}
-      GROUP BY c.id
-      ORDER BY c.id ASC
-    `;
-
-    const filas = await db.getAllAsync<Omit<SaldoCuenta, 'total_pendiente'>>(sql);
-
-    return filas.map((f) => ({
-      ...f,
-      saldo_actual: Number(f.saldo_actual.toFixed(2)),
-      saldo_proyectado: Number(f.saldo_proyectado.toFixed(2)),
-      total_pendiente: Number((f.saldo_proyectado - f.saldo_actual).toFixed(2)),
-    }));
+      ORDER BY cuenta_id ASC`
+    );
   },
 
   /**

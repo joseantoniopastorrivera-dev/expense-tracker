@@ -26,6 +26,7 @@ src/
   db/                    Connection, schema, seed data and the Metabase view
   models/                Domain types
   services/              Business logic: catalogues, transactions, recurring rules, export
+  utils/                 Pure functions: amounts, dates and text
   components/            Reusable UI: place selector, date and time input, transaction row
   theme/                 Colours, radii and spacing
 docs/
@@ -57,6 +58,10 @@ Defined in `src/db/schema.ts`. Tables store amounts as integer euro cents; the `
 ## Business rules
 
 - **Balance per account:** `saldo_inicial` + paid income − paid expenses + paid incoming transfers − paid outgoing transfers. A `pendiente` transaction leaves the real balance unchanged until it is marked `pagado`.
-- **Recurring rules:** on app start, every active rule with `proxima_fecha` on or before today creates its transactions, and `proxima_fecha` moves to the next date. After a short month, monthly and yearly rules return to `dia_ejecucion`.
+- **Total balance:** adds every active account, plus the deactivated ones that still hold money.
+- **Income and expense totals:** count paid transactions only and give the pending ones apart.
+- **Writes:** `enCola()` in `src/db/database.ts` runs them one at a time, because `expo-sqlite` shares one connection between overlapping transactions.
+- **Deletions:** the services refuse to delete an account or a category in use.
+- **Recurring rules:** on app start, every active rule with `proxima_fecha` on or before today creates its transactions, and `proxima_fecha` moves to the next date. After a short month, monthly and yearly rules return to `dia_ejecucion`. A resumed rule skips the dates it missed while paused.
 - **Trusted places:** the place selector lists favourites (`es_favorito = 1`) first and can create a new place on the spot.
-- **Export:** the `.db` export runs a WAL checkpoint first, so the file holds the latest writes. The `.csv` export covers a week, a month, the full history or a custom range.
+- **Export:** the `.db` export uses `VACUUM INTO`, which writes one self-contained file. The `.csv` export covers the current week (from Monday), the current month, the full history or a custom range.

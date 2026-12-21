@@ -250,7 +250,11 @@ export default function HistorialScreen() {
           text: 'Eliminar',
           style: 'destructive',
           onPress: async () => {
-            await movimientosService.eliminar(id);
+            try {
+              await movimientosService.eliminar(id);
+            } catch (error) {
+              Alert.alert('No se pudo eliminar', mensajeDeError(error, 'Inténtalo de nuevo.'));
+            }
             cargarDatos();
           },
         },

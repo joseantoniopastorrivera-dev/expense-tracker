@@ -263,6 +263,19 @@ describe('history', () => {
 
     expect(textos()).toContain('1 registro');
   });
+
+  it('R-039: warns when a transaction cannot be deleted', async () => {
+    await movimientosService.crear(gasto);
+    await abrir(<HistorialScreen />);
+    jest.spyOn(movimientosService, 'eliminar').mockRejectedValue(new Error('disk full'));
+
+    const [, , menu] = await abrirMenu();
+    await act(async () => menu?.find((b) => b.text === 'Eliminar')?.onPress?.());
+    const confirmar = jest.mocked(Alert.alert).mock.lastCall?.[2];
+    await act(async () => confirmar?.find((b) => b.text === 'Eliminar')?.onPress?.());
+
+    expect(Alert.alert).toHaveBeenLastCalledWith('No se pudo eliminar', 'Inténtalo de nuevo.');
+  });
 });
 
 describe('settings', () => {

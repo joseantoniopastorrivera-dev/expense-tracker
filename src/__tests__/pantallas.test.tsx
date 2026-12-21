@@ -21,7 +21,7 @@ import { hoyISO } from '../utils/fechas';
 // The first render also loads React Native, which is slow in CI.
 jest.setTimeout(30_000);
 
-const mockParams: { id?: string } = {};
+const mockParams: { id?: string; estado?: string } = {};
 const mockBack = jest.fn();
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
@@ -31,7 +31,11 @@ jest.mock('expo-router', () => {
     Stack: Object.assign(() => null, { Screen: () => null }),
     useFocusEffect: (efecto: () => void) => useEffect(efecto, [efecto]),
     useLocalSearchParams: () => mockParams,
-    useRouter: () => ({ back: mockBack, push: jest.fn() }),
+    useRouter: () => ({
+      back: mockBack,
+      push: jest.fn(),
+      setParams: (params: object) => Object.assign(mockParams, params),
+    }),
   };
 });
 
@@ -96,8 +100,16 @@ async function conmutarCuenta(nombre: string, activa: boolean) {
   await esperar();
 }
 
+// Long-presses the only transaction and returns the arguments of the menu that opens.
+async function abrirMenu() {
+  const [fila] = pantalla.root.findAll((nodo) => nodo.props.onLongPress && nodo.props.item);
+  await act(async () => fila.props.onLongPress(fila.props.item));
+  return jest.mocked(Alert.alert).mock.lastCall ?? [];
+}
+
 beforeEach(() => {
   delete mockParams.id;
+  delete mockParams.estado;
   mockBack.mockClear();
   jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
 });
@@ -211,6 +223,59 @@ it('R-019, R-022: history gives pending totals apart and searches without accent
   expect(textos()).toContain('2 registros');
   expect(textos()).toContain('-10,00 €');
   expect(textos()).toContain('Pendiente, sin contar arriba: +0,00 € | -25,00 €');
+});
+
+describe('history', () => {
+  it('R-031: the menu fits the three buttons of an Android alert', async () => {
+    await movimientosService.crear({ ...gasto, estado: 'pendiente' });
+    await abrir(<HistorialScreen />);
+
+    const [, , botones, opciones] = await abrirMenu();
+    expect(botones?.map((b) => b.text)).toEqual(['Marcar como pagado', 'Eliminar', 'Cancelar']);
+    expect(opciones).toEqual({ cancelable: true });
+  });
+
+  it('R-037: the pending banner filters again after clearing the filter', async () => {
+    mockParams.estado = 'pendiente';
+    await abrir(<HistorialScreen />);
+    await pulsar('Limpiar');
+    expect(textos()).not.toContain('Estado: pendiente ×');
+
+    mockParams.estado = 'pendiente';
+    await act(async () => pantalla.update(<HistorialScreen />));
+    await esperar();
+    expect(textos()).toContain('Estado: pendiente ×');
+  });
+
+  it('R-038: a slow earlier search does not replace the latest one', async () => {
+    await movimientosService.crear({ ...gasto, nota: 'Café' });
+    await movimientosService.crear({ ...gasto, nota: 'Cine' });
+    await abrir(<HistorialScreen />);
+
+    const listar = movimientosService.listar;
+    jest.spyOn(movimientosService, 'listar').mockImplementation(async (filtros) => {
+      if (filtros?.busqueda === 'c') await new Promise((resolve) => setTimeout(resolve, 60));
+      return listar(filtros);
+    });
+    await escribirEn('Buscar nota, lugar, categoría...', 'c');
+    await escribirEn('Buscar nota, lugar, categoría...', 'caf');
+    for (let i = 0; i < 4; i++) await esperar();
+
+    expect(textos()).toContain('1 registro');
+  });
+
+  it('R-039: warns when a transaction cannot be deleted', async () => {
+    await movimientosService.crear(gasto);
+    await abrir(<HistorialScreen />);
+    jest.spyOn(movimientosService, 'eliminar').mockRejectedValue(new Error('disk full'));
+
+    const [, , menu] = await abrirMenu();
+    await act(async () => menu?.find((b) => b.text === 'Eliminar')?.onPress?.());
+    const confirmar = jest.mocked(Alert.alert).mock.lastCall?.[2];
+    await act(async () => confirmar?.find((b) => b.text === 'Eliminar')?.onPress?.());
+
+    expect(Alert.alert).toHaveBeenLastCalledWith('No se pudo eliminar', 'Inténtalo de nuevo.');
+  });
 });
 
 describe('settings', () => {

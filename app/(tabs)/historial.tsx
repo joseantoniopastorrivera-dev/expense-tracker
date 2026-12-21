@@ -1,5 +1,5 @@
 // app/(tabs)/historial.tsx
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -108,9 +108,18 @@ export default function HistorialScreen() {
     if (params.lugarId) {
       setLugarId(Number(params.lugarId));
     }
-  }, [params.estado, params.lugarId]);
+    // Clears them, so the next tap on the banner counts as a change. Empty strings,
+    // because useLocalSearchParams turns undefined into the text "undefined".
+    if (params.estado || params.lugarId) {
+      router.setParams({ estado: '', lugarId: '' });
+    }
+  }, [params.estado, params.lugarId, router]);
+
+  // Number of the latest load, to discard the response of an earlier one
+  const ultimaCarga = useRef(0);
 
   const cargarDatos = useCallback(async () => {
+    const carga = ++ultimaCarga.current;
     const filtros: FiltrosMovimiento = {
       ...(mesFiltro ? rangoMes(mesFiltro) : {}),
       cuentaId: cuentaId ?? undefined,
@@ -131,6 +140,7 @@ export default function HistorialScreen() {
         movimientosService.listar(filtros),
         movimientosService.obtenerResumenFiltrado(filtros),
       ]);
+      if (carga !== ultimaCarga.current) return;
 
       setCuentas(cts);
       setCategorias(cats);
@@ -191,14 +201,9 @@ export default function HistorialScreen() {
       text: string;
       style?: 'default' | 'cancel' | 'destructive';
       onPress?: () => void;
-    }[] = [
-      {
-        text: 'Editar',
-        onPress: () =>
-          router.push({ pathname: '/nuevo', params: { id: String(item.id) } }),
-      },
-    ];
+    }[] = [];
 
+    // Android shows three buttons at most. A tap on the transaction also opens the editor.
     if (item.estado === 'pendiente') {
       botones.push({
         text: 'Marcar como pagado',
@@ -210,6 +215,12 @@ export default function HistorialScreen() {
           }
           cargarDatos();
         },
+      });
+    } else {
+      botones.push({
+        text: 'Editar',
+        onPress: () =>
+          router.push({ pathname: '/nuevo', params: { id: String(item.id) } }),
       });
     }
 
@@ -224,7 +235,8 @@ export default function HistorialScreen() {
     Alert.alert(
       item.categoria_nombre || 'Movimiento',
       `${formatCurrency(item.importe)} · ${item.fecha}`,
-      botones
+      botones,
+      { cancelable: true }
     );
   };
 
@@ -238,7 +250,11 @@ export default function HistorialScreen() {
           text: 'Eliminar',
           style: 'destructive',
           onPress: async () => {
-            await movimientosService.eliminar(id);
+            try {
+              await movimientosService.eliminar(id);
+            } catch (error) {
+              Alert.alert('No se pudo eliminar', mensajeDeError(error, 'Inténtalo de nuevo.'));
+            }
             cargarDatos();
           },
         },

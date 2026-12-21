@@ -43,15 +43,15 @@ Severity: critical / important / minor. Status: pending / fixed / discarded.
 | R-028 | Minor | `src/services/movimientosService.ts:204` | `listar()` depends on `this`, so `const { listar } = movimientosService` throws. This matters if the screens keep importing loose functions. *(ran)* | fixed |
 | R-029 | Critical | `package.json` | The app does not bundle, so it cannot start: `@expo/metro-config` does not find `expo-asset`, and `expo-router` 4 needs `query-string`, which newer `@react-navigation/core` versions no longer install. *(ran `expo export`)* | fixed |
 | R-030 | Minor | `app/(tabs)/ajustes.tsx` | The opening balance uses the `decimal-pad` keyboard, which has no minus sign on iOS, so a credit card cannot start with a debt. | fixed |
-| R-031 | Important | `app/(tabs)/historial.tsx:222` | The long-press menu passes four buttons to `Alert.alert`. React Native on Android shows only the first three and makes the dialog non-cancelable by default, so the menu of a `pendiente` transaction drops "Cancelar" and closes only by choosing an action. | pending |
+| R-031 | Important | `app/(tabs)/historial.tsx:222` | The long-press menu passes four buttons to `Alert.alert`. React Native on Android shows only the first three and makes the dialog non-cancelable by default, so the menu of a `pendiente` transaction drops "Cancelar" and closes only by choosing an action. | fixed |
 | R-032 | Important | `app/(tabs)/ajustes.tsx:88` | Reloading keeps `recCuentaId` even when its account is inactive or deleted, and `recCategoriaId` even when its category is deleted. A new recurring rule can charge an inactive account, or fail with a generic error. | fixed |
 | R-033 | Important | `app/nuevo.tsx:346,381`, `app/(tabs)/ajustes.tsx:365` | These horizontal `ScrollView`s lack `keyboardShouldPersistTaps`. With the keyboard open, the first tap on an account only closes the keyboard, so the transaction can go to the wrong account. | pending |
 | R-034 | Important | `app/(tabs)/ajustes.tsx:165,214` | Nothing blocks a second tap while a category or recurring rule saves, so a double tap creates it twice, and a duplicate rule charges twice every month. | fixed |
 | R-035 | Important | `app/nuevo.tsx:212` | Settings creates recurring rules without a category, but the form requires one, so their transactions cannot be edited without choosing a category. | fixed |
 | R-036 | Important | `app/(tabs)/index.tsx:66`, `historial.tsx:147`, `ajustes.tsx:90` | A failed load only reaches the console. On the first load, the home screen then shows a balance of 0,00 € and no accounts. | pending |
-| R-037 | Minor | `app/(tabs)/historial.tsx:111` | The pending banner filters the history only once: after the user clears the filter, the route parameter keeps its value and the effect does not run again. | pending |
-| R-038 | Minor | `app/(tabs)/historial.tsx:144` | Every keystroke starts a load and any response overwrites the list, so a slow earlier search can replace the results of the latest one. | pending |
-| R-039 | Minor | `app/(tabs)/historial.tsx:241` | Deleting a transaction has no `try/catch`, so a failure shows no message. | pending |
+| R-037 | Minor | `app/(tabs)/historial.tsx:111` | The pending banner filters the history only once: after the user clears the filter, the route parameter keeps its value and the effect does not run again. | fixed |
+| R-038 | Minor | `app/(tabs)/historial.tsx:144` | Every keystroke starts a load and any response overwrites the list, so a slow earlier search can replace the results of the latest one. | fixed |
+| R-039 | Minor | `app/(tabs)/historial.tsx:241` | Deleting a transaction has no `try/catch`, so a failure shows no message. | fixed |
 
 R-001 hides deeper type errors: once an import fails, its uses go unchecked. Run `tsc` again after fixing it.
 

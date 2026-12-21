@@ -1,4 +1,4 @@
-import { getDatabase } from './database';
+import type { SQLiteDatabase } from 'expo-sqlite';
 
 interface CategoriaSeed {
   nombre: string;
@@ -98,54 +98,35 @@ const CATEGORIAS_INICIALES: CategoriaSeed[] = [
   },
 ];
 
-export async function ejecutarSeedInicial(): Promise<boolean> {
-  const db = await getDatabase();
-
-  const conteo = await db.getFirstAsync<{ total: number }>(
-    'SELECT COUNT(*) as total FROM cuentas'
-  );
-
-  // Si ya hay datos, no tocamos nada
-  if ((conteo?.total ?? 0) > 0) {
-    return false;
+// Runs once, inside the transaction that creates the schema.
+export async function insertarDatosIniciales(db: SQLiteDatabase): Promise<void> {
+  // 1. Cuentas base
+  const cuentas = [
+    ['Cuenta Principal', 'banco'],
+    ['Efectivo', 'efectivo'],
+    ['Tarjeta Crédito', 'tarjeta'],
+  ];
+  for (const cuenta of cuentas) {
+    await db.runAsync('INSERT INTO cuentas (nombre, tipo) VALUES (?, ?)', cuenta);
   }
 
-  await db.withTransactionAsync(async () => {
-    // 1. Cuentas base
-    await db.runAsync(
-      'INSERT INTO cuentas (nombre, tipo, saldo_inicial, activa) VALUES (?, ?, ?, 1)',
-      ['Cuenta Principal', 'banco', 0]
-    );
-    await db.runAsync(
-      'INSERT INTO cuentas (nombre, tipo, saldo_inicial, activa) VALUES (?, ?, ?, 1)',
-      ['Efectivo', 'efectivo', 0]
+  // 2. Categorías y subcategorías
+  for (const cat of CATEGORIAS_INICIALES) {
+    const { lastInsertRowId: padreId } = await db.runAsync(
+      'INSERT INTO categorias (nombre, padre_id, tipo, icono, color) VALUES (?, NULL, ?, ?, ?)',
+      [cat.nombre, cat.tipo, cat.icono, cat.color]
     );
 
-    // 2. Categorías y subcategorías
-    for (const cat of CATEGORIAS_INICIALES) {
-      const resPadre = await db.runAsync(
-        'INSERT INTO categorias (nombre, padre_id, tipo, icono, color) VALUES (?, NULL, ?, ?, ?)',
-        [cat.nombre, cat.tipo, cat.icono, cat.color]
+    for (const sub of cat.subcategorias ?? []) {
+      await db.runAsync(
+        'INSERT INTO categorias (nombre, padre_id, tipo, icono, color) VALUES (?, ?, ?, ?, ?)',
+        [sub.nombre, padreId, cat.tipo, sub.icono, cat.color]
       );
-
-      const padreId = resPadre.lastInsertRowId;
-
-      if (cat.subcategorias && cat.subcategorias.length > 0) {
-        for (const sub of cat.subcategorias) {
-          await db.runAsync(
-            'INSERT INTO categorias (nombre, padre_id, tipo, icono, color) VALUES (?, ?, ?, ?, ?)',
-            [sub.nombre, padreId, cat.tipo, sub.icono, cat.color]
-          );
-        }
-      }
     }
+  }
 
-    // 3. Etiquetas iniciales útiles
-    const etiquetasBase = ['Imprescindible', 'Capricho', 'Compartido', 'Trabajo'];
-    for (const tag of etiquetasBase) {
-      await db.runAsync('INSERT INTO etiquetas (nombre) VALUES (?)', [tag]);
-    }
-  });
-
-  return true;
+  // 3. Etiquetas iniciales útiles
+  for (const etiqueta of ['Imprescindible', 'Capricho', 'Compartido', 'Trabajo']) {
+    await db.runAsync('INSERT INTO etiquetas (nombre) VALUES (?)', [etiqueta]);
+  }
 }

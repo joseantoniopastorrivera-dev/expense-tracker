@@ -1,0 +1,99 @@
+import { getDatabase } from '../db/database';
+import { Categoria, Cuenta, Etiqueta, Lugar, TipoCategoria, TipoCuenta } from '../models';
+
+export const catalogosService = {
+  // --- CUENTAS ---
+  async getCuentas(soloActivas = true): Promise<Cuenta[]> {
+    const db = await getDatabase();
+    const query = soloActivas
+      ? 'SELECT *FROM cuentas WHERE activa = 1 ORDER BY id ASC'
+      : 'SELECT* FROM cuentas ORDER BY activa DESC, id ASC';
+    return db.getAllAsync<Cuenta>(query);
+  },
+
+  async crearCuenta(nombre: string, tipo: TipoCuenta, saldoInicial = 0): Promise<number> {
+    const db = await getDatabase();
+    const res = await db.runAsync(
+      'INSERT INTO cuentas (nombre, tipo, saldo_inicial, activa) VALUES (?, ?, ?, 1)',
+      [nombre.trim(), tipo, saldoInicial]
+    );
+    return res.lastInsertRowId;
+  },
+
+  // --- CATEGORÍAS ---
+  async getCategorias(tipo?: TipoCategoria): Promise<Categoria[]> {
+    const db = await getDatabase();
+    if (tipo) {
+      return db.getAllAsync<Categoria>(
+        'SELECT *FROM categorias WHERE tipo = ? ORDER BY COALESCE(padre_id, id), padre_id IS NOT NULL, nombre ASC',
+        [tipo]
+      );
+    }
+    return db.getAllAsync<Categoria>(
+      'SELECT* FROM categorias ORDER BY tipo, COALESCE(padre_id, id), padre_id IS NOT NULL, nombre ASC'
+    );
+  },
+
+  async crearCategoria(
+    nombre: string,
+    tipo: TipoCategoria,
+    padreId: number | null = null,
+    icono: string | null = null,
+    color: string | null = null
+  ): Promise<number> {
+    const db = await getDatabase();
+    const res = await db.runAsync(
+      'INSERT INTO categorias (nombre, padre_id, tipo, icono, color) VALUES (?, ?, ?, ?, ?)',
+      [nombre.trim(), padreId, tipo, icono, color]
+    );
+    return res.lastInsertRowId;
+  },
+
+  // --- LUGARES (Sitios concretos / de confianza) ---
+  async getLugares(soloFavoritos = false): Promise<Lugar[]> {
+    const db = await getDatabase();
+    const query = soloFavoritos
+      ? 'SELECT *FROM lugares WHERE es_favorito = 1 ORDER BY nombre ASC'
+      : 'SELECT* FROM lugares ORDER BY es_favorito DESC, nombre ASC';
+    return db.getAllAsync<Lugar>(query);
+  },
+
+  async crearLugar(
+    nombre: string,
+    categoriaId: number | null = null,
+    esFavorito = false,
+    notas: string | null = null
+  ): Promise<number> {
+    const db = await getDatabase();
+    const res = await db.runAsync(
+      'INSERT INTO lugares (nombre, categoria_id, es_favorito, notas) VALUES (?, ?, ?, ?)',
+      [nombre.trim(), categoriaId, esFavorito ? 1 : 0, notas]
+    );
+    return res.lastInsertRowId;
+  },
+
+  async toggleLugarFavorito(id: number, esFavorito: boolean): Promise<void> {
+    const db = await getDatabase();
+    await db.runAsync('UPDATE lugares SET es_favorito = ? WHERE id = ?', [
+      esFavorito ? 1 : 0,
+      id,
+    ]);
+  },
+
+  // --- ETIQUETAS ---
+  async getEtiquetas(): Promise<Etiqueta[]> {
+    const db = await getDatabase();
+    return db.getAllAsync<Etiqueta>('SELECT * FROM etiquetas ORDER BY nombre ASC');
+  },
+
+  async obtenerOCrearEtiqueta(nombre: string): Promise<number> {
+    const db = await getDatabase();
+    const limpio = nombre.trim().toLowerCase();
+    await db.runAsync('INSERT OR IGNORE INTO etiquetas (nombre) VALUES (?)', [limpio]);
+    const row = await db.getFirstAsync<Etiqueta>(
+      'SELECT * FROM etiquetas WHERE nombre = ?',
+      [limpio]
+    );
+    return row!.id;
+  },
+};

@@ -1,0 +1,219 @@
+import React from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { MovimientoDetallado } from '../services';
+import { Colors } from '../theme/colors';
+
+interface MovimientoItemProps {
+  movimiento: MovimientoDetallado;
+  onPress?: (movimiento: MovimientoDetallado) => void;
+  onLongPress?: (movimiento: MovimientoDetallado) => void;
+}
+
+export function MovimientoItem({ movimiento, onPress, onLongPress }: MovimientoItemProps) {
+  const esGasto = movimiento.tipo === 'gasto';
+  const esIngreso = movimiento.tipo === 'ingreso';
+  const esTransferencia = movimiento.tipo === 'transferencia';
+  const esPendiente = movimiento.estado === 'pendiente';
+
+  const colorImporte = esIngreso
+    ? Colors.emerald
+    : esGasto
+    ? Colors.pomerade
+    : Colors.blue;
+
+  const prefijoImporte = esIngreso ? '+' : esGasto ? '-' : '';
+
+  const tituloPrincipal = esTransferencia
+    ? `Transferencia -> ${movimiento.cuenta_destino_nombre ?? 'Destino'}`
+    : movimiento.categoria_nombre ?? 'Sin categoría';
+
+  const iconoNombre = esTransferencia
+    ? 'swap-horizontal-outline'
+    : ((movimiento.categoria_icono as any) || 'receipt-outline');
+
+  const colorIcono = esTransferencia
+    ? Colors.blue
+    : movimiento.categoria_color || Colors.textSecondary;
+
+  return (
+    <Pressable
+      onPress={() => onPress?.(movimiento)}
+      onLongPress={() => onLongPress?.(movimiento)}
+      style={({ pressed }) => [
+        styles.container,
+        esPendiente && styles.containerPendiente,
+        pressed && styles.pressed,
+      ]}
+    >
+      {/*Icono de categoría / transferencia*/}
+      <View style={[styles.iconBox, { backgroundColor: `${colorIcono}20` }]}>
+        <Ionicons name={iconoNombre} size={20} color={colorIcono} />
+      </View>
+
+      {/* Información central */}
+      <View style={styles.infoContainer}>
+        <View style={styles.topRow}>
+          <Text style={styles.titulo} numberOfLines={1}>
+            {tituloPrincipal}
+          </Text>
+          {esPendiente && (
+            <View style={styles.badgePendiente}>
+              <Text style={styles.badgePendienteText}>Pendiente</Text>
+            </View>
+          )}
+        </View>
+
+        {/* Subtítulo: Cuenta + Lugar */}
+        <View style={styles.metaRow}>
+          <Text style={styles.metaText} numberOfLines={1}>
+            {movimiento.cuenta_nombre}
+            {movimiento.lugar_nombre ? ` · 📍 ${movimiento.lugar_nombre}` : ''}
+          </Text>
+        </View>
+
+        {/* Nota opcional */}
+        {movimiento.nota ? (
+          <Text style={styles.notaText} numberOfLines={1}>
+            {movimiento.nota}
+          </Text>
+        ) : null}
+
+        {/* Fecha + Etiquetas */}
+        <View style={styles.bottomRow}>
+          <Text style={styles.fechaText}>
+            {movimiento.fecha}
+            {movimiento.hora ? ` · ${movimiento.hora}` : ''}
+          </Text>
+
+          {movimiento.etiquetas.length > 0 && (
+            <View style={styles.tagsRow}>
+              {movimiento.etiquetas.slice(0, 2).map((tag) => (
+                <View key={tag.id} style={styles.tagChip}>
+                  <Text style={styles.tagText}>#{tag.nombre}</Text>
+                </View>
+              ))}
+              {movimiento.etiquetas.length > 2 && (
+                <Text style={styles.tagMore}>+{movimiento.etiquetas.length - 2}</Text>
+              )}
+            </View>
+          )}
+        </View>
+      </View>
+
+      {/* Importe */}
+      <View style={styles.importeContainer}>
+        <Text style={[styles.importeText, { color: colorImporte }]}>
+          {prefijoImporte}
+          {movimiento.importe.toFixed(2)} €
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  containerPendiente: {
+    borderColor: Colors.amber,
+    borderStyle: 'dashed',
+  },
+  pressed: {
+    opacity: 0.78,
+  },
+  iconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  infoContainer: {
+    flex: 1,
+    marginRight: 8,
+  },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  titulo: {
+    color: Colors.textPrimary,
+    fontSize: 15,
+    fontWeight: '600',
+    flexShrink: 1,
+  },
+  badgePendiente: {
+    backgroundColor: Colors.amberSoft,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  badgePendienteText: {
+    color: Colors.amber,
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  metaRow: {
+    marginTop: 2,
+  },
+  metaText: {
+    color: Colors.textSecondary,
+    fontSize: 12,
+  },
+  notaText: {
+    color: Colors.textMuted,
+    fontSize: 12,
+    fontStyle: 'italic',
+    marginTop: 2,
+  },
+  bottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 5,
+    gap: 6,
+  },
+  fechaText: {
+    color: Colors.textMuted,
+    fontSize: 11,
+  },
+  tagsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexShrink: 1,
+  },
+  tagChip: {
+    backgroundColor: Colors.surfaceElevated,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 4,
+  },
+  tagText: {
+    color: Colors.textSecondary,
+    fontSize: 10,
+  },
+  tagMore: {
+    color: Colors.textMuted,
+    fontSize: 10,
+  },
+  importeContainer: {
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+  },
+  importeText: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+});

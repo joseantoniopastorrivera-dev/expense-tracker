@@ -1,0 +1,115 @@
+import *as FileSystem from 'expo-file-system';
+import* as Sharing from 'expo-sharing';
+import { closeDatabase, DB_NAME, getDatabase } from '../db/database';
+
+function getTimestamp(): string {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  const hh = String(now.getHours()).padStart(2, '0');
+  const min = String(now.getMinutes()).padStart(2, '0');
+  return `${yyyy}${mm}${dd}_${hh}${min}`;
+}
+
+function escaparCeldaCSV(valor: unknown): string {
+  if (valor === null || valor === undefined) return '';
+  const texto = String(valor);
+  if (texto.includes('"') || texto.includes(',') || texto.includes('\n') || texto.includes(';')) {
+    return `"${texto.replace(/"/g, '""')}"`;
+  }
+  return texto;
+}
+
+export const exportService = {
+  /**
+
+- Consolida el WAL, cierra SQLite, copia el archivo .db a caché con marca temporal
+- y abre el diálogo nativo para enviarlo al PC (AirDrop, Drive, Telegram, Email, etc.).
+   */
+  async exportarBaseDeDatos(): Promise<void> {
+    const db = await getDatabase();
+    await db.execAsync('PRAGMA wal_checkpoint(TRUNCATE);');
+    await closeDatabase();
+
+    const origenUri = `${FileSystem.documentDirectory}SQLite/${DB_NAME}`;
+    const info = await FileSystem.getInfoAsync(origenUri);
+
+    if (!info.exists) {
+      throw new Error('No se encontró el archivo de base de datos en el dispositivo.');
+    }
+
+    const destinoUri = `${FileSystem.cacheDirectory}control_gastos_${getTimestamp()}.db`;
+    await FileSystem.copyAsync({ from: origenUri, to: destinoUri });
+
+    // Reabrimos la conexión inmediatamente para que la app siga operativa
+    await getDatabase();
+
+    if (!(await Sharing.isAvailableAsync())) {
+      throw new Error('La función de compartir no está disponible en este dispositivo.');
+    }
+
+    await Sharing.shareAsync(destinoUri, {
+      mimeType: 'application/x-sqlite3',
+      dialogTitle: 'Exportar base de datos SQLite para Metabase',
+      UTI: 'public.database',
+    });
+  },
+
+  /**
+
+- Exporta la vista v_movimientos_metabase completa a un archivo CSV con BOM UTF-8
+- para conservar tildes y eñes al abrirlo en Excel o importarlo en herramientas externas.
+   */
+  async exportarCSV(): Promise<void> {
+    const db = await getDatabase();
+    const filas = await db.getAllAsync<Record<string, unknown>>(
+      'SELECT* FROM v_movimientos_metabase ORDER BY fecha DESC, id DESC'
+    );
+
+    const cabeceras = [
+      'id',
+      'fecha',
+      'anio_mes',
+      'hora',
+      'tipo',
+      'estado',
+      'importe',
+      'impacto_neto',
+      'cuenta',
+      'tipo_cuenta',
+      'cuenta_destino',
+      'categoria_principal',
+      'categoria',
+      'lugar',
+      'lugar_favorito',
+      'nota',
+      'etiquetas',
+    ];
+
+    const lineas: string[] = [cabeceras.join(',')];
+
+    for (const fila of filas) {
+      const valores = cabeceras.map((col) => escaparCeldaCSV(fila[col]));
+      lineas.push(valores.join(','));
+    }
+
+    // \uFEFF = BOM UTF-8 para compatibilidad total con caracteres en español
+    const contenidoCSV = '\uFEFF' + lineas.join('\n');
+    const destinoUri = `${FileSystem.cacheDirectory}movimientos_${getTimestamp()}.csv`;
+
+    await FileSystem.writeAsStringAsync(destinoUri, contenidoCSV, {
+      encoding: FileSystem.EncodingType.UTF8,
+    });
+
+    if (!(await Sharing.isAvailableAsync())) {
+      throw new Error('La función de compartir no está disponible en este dispositivo.');
+    }
+
+    await Sharing.shareAsync(destinoUri, {
+      mimeType: 'text/csv',
+      dialogTitle: 'Exportar movimientos en CSV',
+      UTI: 'public.comma-separated-values-text',
+    });
+  },
+};

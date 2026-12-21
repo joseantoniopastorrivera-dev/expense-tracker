@@ -1,0 +1,29 @@
+// app/_layout.tsx
+import { Stack } from 'expo-router';
+import { useEffect } from 'react';
+import { getDatabase } from '../src/db/database';
+import { recurrentesService } from '../src/services/recurrentesService';
+
+export default function RootLayout() {
+  useEffect(() => {
+    (async () => {
+      await getDatabase();
+      await recurrentesService.procesarPendientes();
+    })();
+  }, []);
+
+  return (
+    <Stack>
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen
+        name="nuevo"
+        options={{
+          presentation: 'modal',
+          title: 'Nuevo Movimiento',
+          headerStyle: { backgroundColor: '#121212' },
+          headerTintColor: '#FFFFFF',
+        }}
+      />
+    </Stack>
+  );
+}

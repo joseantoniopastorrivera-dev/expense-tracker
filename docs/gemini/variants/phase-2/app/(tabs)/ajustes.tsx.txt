@@ -1,0 +1,576 @@
+import React, { useCallback, useState } from 'react';
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import {
+  categoriasService,
+  cuentasService,
+  exportService,
+  lugaresService,
+  RecurrenteDetallado,
+  recurrentesService,
+} from '../../src/services';
+import { Categoria, Cuenta, Lugar } from '../../src/models';
+import { Colors } from '../../src/theme/colors';
+
+export default function AjustesScreen() {
+  const [cuentas, setCuentas] = useState<Cuenta[]>([]);
+  const [lugares, setLugares] = useState<Lugar[]>([]);
+  const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [recurrentes, setRecurrentes] = useState<RecurrenteDetallado[]>([]);
+
+  // Alta rápida de cuenta
+  const [nuevaCuentaNombre, setNuevaCuentaNombre] = useState('');
+  const [nuevaCuentaSaldo, setNuevaCuentaSaldo] = useState('');
+
+  // Alta rápida de lugar
+  const [nuevoLugarNombre, setNuevoLugarNombre] = useState('');
+
+  // Alta rápida de recurrente
+  const [mostrarFormRecurrente, setMostrarFormRecurrente] = useState(false);
+  const [recTipo, setRecTipo] = useState<'gasto' | 'ingreso'>('gasto');
+  const [recImporte, setRecImporte] = useState('');
+  const [recFrecuencia, setRecFrecuencia] = useState<'mensual' | 'semanal' | 'anual'>('mensual');
+  const [recProximaFecha, setRecProximaFecha] = useState('');
+  const [recCuentaId, setRecCuentaId] = useState<number | null>(null);
+  const [recCategoriaId, setRecCategoriaId] = useState<number | null>(null);
+
+  const cargarDatos = useCallback(async () => {
+    try {
+      const [cData, lData, catData, rData] = await Promise.all([
+        cuentasService.listar(false),
+        lugaresService.listar(),
+        categoriasService.listar(),
+        recurrentesService.listar(false),
+      ]);
+      setCuentas(cData);
+      setLugares(lData);
+      setCategorias(catData);
+      setRecurrentes(rData);
+      if (cData.length > 0 && !recCuentaId) {
+        setRecCuentaId(cData[0].id);
+      }
+    } catch (err) {
+      console.error('Error cargando ajustes:', err);
+    }
+  }, [recCuentaId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      cargarDatos();
+    }, [cargarDatos])
+  );
+
+  // ==========================================================================
+  // EXPORTACIÓN A METABASE (.DB) Y CSV
+  // ==========================================================================
+
+  const handleExportarDB = async () => {
+    try {
+      await exportService.exportarBaseDeDatos();
+    } catch (err: any) {
+      Alert.alert('Error al exportar DB', err?.message ?? 'No se pudo exportar la base de datos.');
+    }
+  };
+
+  const handleExportarCSV = async (rango: 'semanal' | 'mensual' | 'historico') => {
+    try {
+      const res = await exportService.exportarCSV({ rango, separador: ',' });
+      if (res.totalFilas === 0) {
+        Alert.alert('CSV exportado', 'El archivo se generó vacío (sin movimientos en ese rango).');
+      }
+    } catch (err: any) {
+      Alert.alert('Error al exportar CSV', err?.message ?? 'No se pudo generar el CSV.');
+    }
+  };
+
+  // ==========================================================================
+  // GESTIÓN DE CUENTAS
+  // ==========================================================================
+
+  const handleCrearCuenta = async () => {
+    const nombre = nuevaCuentaNombre.trim();
+    if (!nombre) return;
+    const saldo = parseFloat(nuevaCuentaSaldo.replace(',', '.')) || 0;
+
+    await cuentasService.crear({
+      nombre,
+      tipo: 'banco',
+      saldo_inicial: saldo,
+      activa: 1,
+    });
+
+    setNuevaCuentaNombre('');
+    setNuevaCuentaSaldo('');
+    await cargarDatos();
+  };
+
+  const handleToggleCuenta = async (c: Cuenta) => {
+    await cuentasService.actualizar(c.id, { activa: c.activa ? 0 : 1 });
+    await cargarDatos();
+  };
+
+  // ==========================================================================
+  // GESTIÓN DE LUGARES
+  // ==========================================================================
+
+  const handleCrearLugar = async () => {
+    const nombre = nuevoLugarNombre.trim();
+    if (!nombre) return;
+
+    await lugaresService.crear({
+      nombre,
+      categoria_id: null,
+      es_favorito: 1,
+      notas: null,
+    });
+
+    setNuevoLugarNombre('');
+    await cargarDatos();
+  };
+
+  const handleToggleFavoritoLugar = async (id: number) => {
+    await lugaresService.alternarFavorito(id);
+    await cargarDatos();
+  };
+
+  // ==========================================================================
+  // GESTIÓN DE RECURRENTES
+  // ==========================================================================
+
+  const handleCrearRecurrente = async () => {
+    const importeNum = parseFloat(recImporte.replace(',', '.'));
+    if (Number.isNaN(importeNum) || importeNum <= 0) {
+      Alert.alert('Importe inválido', 'Introduce un importe mayor que 0.');
+      return;
+    }
+    if (!recCuentaId) {
+      Alert.alert('Cuenta requerida', 'Selecciona una cuenta.');
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(recProximaFecha.trim())) {
+      Alert.alert('Fecha inválida', 'Usa el formato AAAA-MM-DD (ej. 2027-01-01).');
+      return;
+    }
+
+    await recurrentesService.crear({
+      tipo: recTipo,
+      importe: importeNum,
+      cuenta_id: recCuentaId,
+      categoria_id: recCategoriaId,
+      frecuencia: recFrecuencia,
+      proxima_fecha: recProximaFecha.trim(),
+      activa: 1,
+    });
+
+    // Ejecutar comprobación inmediata por si la fecha introducida ya está vencida
+    const res = await recurrentesService.procesarVencidos('pendiente');
+
+    setRecImporte('');
+    setRecProximaFecha('');
+    setMostrarFormRecurrente(false);
+    await cargarDatos();
+
+    if (res.movimientosGenerados > 0) {
+      Alert.alert(
+        'Recurrente creado',
+        `Se han generado ${res.movimientosGenerados} movimiento(s) pendiente(s) al estar la fecha ya vencida.`
+      );
+    }
+  };
+
+  const handleToggleRecurrente = async (id: number) => {
+    await recurrentesService.alternarActiva(id);
+    await cargarDatos();
+  };
+
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      {/*1. EXPORTACIÓN PARA METABASE Y EXCEL*/}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Exportación de datos (Metabase / PC)</Text>
+        <Text style={styles.cardSubtitle}>
+          Exporta la base de datos SQLite completa para analizar tus vistas en Metabase o descarga
+          un CSV por periodo.
+        </Text>
+
+        <Pressable onPress={handleExportarDB} style={styles.primaryExportBtn}>
+          <Ionicons name="server-outline" size={20} color={Colors.textOnAccent} />
+          <Text style={styles.primaryExportText}>Exportar base de datos (.db)</Text>
+        </Pressable>
+
+        <Text style={styles.miniLabel}>Exportar movimientos en CSV:</Text>
+        <View style={styles.csvRow}>
+          <Pressable onPress={() => handleExportarCSV('semanal')} style={styles.csvBtn}>
+            <Text style={styles.csvBtnText}>Semanal</Text>
+          </Pressable>
+          <Pressable onPress={() => handleExportarCSV('mensual')} style={styles.csvBtn}>
+            <Text style={styles.csvBtnText}>Mensual</Text>
+          </Pressable>
+          <Pressable onPress={() => handleExportarCSV('historico')} style={styles.csvBtn}>
+            <Text style={styles.csvBtnText}>Histórico</Text>
+          </Pressable>
+        </View>
+      </View>
+
+      {/* 2. GASTOS E INGRESOS RECURRENTES */}
+      <View style={styles.card}>
+        <View style={styles.cardHeaderRow}>
+          <Text style={styles.cardTitle}>Pagos e ingresos recurrentes</Text>
+          <Pressable onPress={() => setMostrarFormRecurrente((v) => !v)}>
+            <Text style={styles.linkText}>
+              {mostrarFormRecurrente ? 'Cerrar' : '+ Nuevo'}
+            </Text>
+          </Pressable>
+        </View>
+
+        {mostrarFormRecurrente && (
+          <View style={styles.subFormBox}>
+            <View style={styles.rowGap}>
+              {(['gasto', 'ingreso'] as const).map((t) => (
+                <Pressable
+                  key={t}
+                  onPress={() => setRecTipo(t)}
+                  style={[styles.miniPill, recTipo === t && styles.miniPillActive]}
+                >
+                  <Text style={[styles.miniPillText, recTipo === t && styles.miniPillTextActive]}>
+                    {t === 'gasto' ? 'Gasto' : 'Ingreso'}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <View style={styles.rowGap}>
+              <TextInput
+                value={recImporte}
+                onChangeText={setRecImporte}
+                placeholder="Importe (€)"
+                placeholderTextColor={Colors.textMuted}
+                keyboardType="decimal-pad"
+                style={[styles.input, { flex: 1 }]}
+              />
+              <TextInput
+                value={recProximaFecha}
+                onChangeText={setRecProximaFecha}
+                placeholder="Próxima (AAAA-MM-DD)"
+                placeholderTextColor={Colors.textMuted}
+                style={[styles.input, { flex: 1.3 }]}
+              />
+            </View>
+
+            <View style={styles.rowGap}>
+              {(['mensual', 'semanal', 'anual'] as const).map((f) => (
+                <Pressable
+                  key={f}
+                  onPress={() => setRecFrecuencia(f)}
+                  style={[styles.miniPill, recFrecuencia === f && styles.miniPillActive]}
+                >
+                  <Text
+                    style={[styles.miniPillText, recFrecuencia === f && styles.miniPillTextActive]}
+                  >
+                    {f}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {categorias
+                .filter((c) => c.tipo === recTipo)
+                .map((cat) => {
+                  const sel = recCategoriaId === cat.id;
+                  return (
+                    <Pressable
+                      key={cat.id}
+                      onPress={() => setRecCategoriaId(sel ? null : cat.id)}
+                      style={[styles.miniPill, sel && styles.miniPillActive, { marginRight: 6 }]}
+                    >
+                      <Text style={[styles.miniPillText, sel && styles.miniPillTextActive]}>
+                        {cat.nombre}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+            </ScrollView>
+
+            <Pressable onPress={handleCrearRecurrente} style={styles.saveMiniBtn}>
+              <Text style={styles.saveMiniBtnText}>Guardar regla recurrente</Text>
+            </Pressable>
+          </View>
+        )}
+
+        {recurrentes.length === 0 ? (
+          <Text style={styles.emptyMiniText}>No hay reglas periódicas configuradas.</Text>
+        ) : (
+          recurrentes.map((r) => (
+            <View key={r.id} style={styles.itemRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.itemTitle, !r.activa && { color: Colors.textMuted }]}>
+                  {r.categoria_nombre ?? 'Recurrente'} · {r.importe.toFixed(2)} €
+                </Text>
+                <Text style={styles.itemSub}>
+                  {r.frecuencia} · Próx: {r.proxima_fecha} ({r.cuenta_nombre})
+                </Text>
+              </View>
+              <Pressable onPress={() => handleToggleRecurrente(r.id)}>
+                <Text style={{ color: r.activa ? Colors.emerald : Colors.textMuted, fontSize: 12 }}>
+                  {r.activa ? 'Activa' : 'Pausada'}
+                </Text>
+              </Pressable>
+            </View>
+          ))
+        )}
+      </View>
+
+      {/* 3. SITIOS DE CONFIANZA / LUGARES */}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Sitios de confianza</Text>
+        <View style={styles.addRow}>
+          <TextInput
+            value={nuevoLugarNombre}
+            onChangeText={setNuevoLugarNombre}
+            placeholder="Nuevo sitio (ej. Vinoteca La Cepa)..."
+            placeholderTextColor={Colors.textMuted}
+            style={[styles.input, { flex: 1 }]}
+          />
+          <Pressable onPress={handleCrearLugar} style={styles.addBtn}>
+            <Ionicons name="add" size={20} color={Colors.textOnAccent} />
+          </Pressable>
+        </View>
+
+        {lugares.map((l) => (
+          <View key={l.id} style={styles.itemRow}>
+            <Text style={styles.itemTitle}>{l.nombre}</Text>
+            <Pressable onPress={() => handleToggleFavoritoLugar(l.id)} hitSlop={8}>
+              <Ionicons
+                name={l.es_favorito ? 'star' : 'star-outline'}
+                size={20}
+                color={l.es_favorito ? Colors.amber : Colors.textMuted}
+              />
+            </Pressable>
+          </View>
+        ))}
+      </View>
+
+      {/* 4. CUENTAS */}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Cuentas</Text>
+        <View style={styles.addRow}>
+          <TextInput
+            value={nuevaCuentaNombre}
+            onChangeText={setNuevaCuentaNombre}
+            placeholder="Nombre cuenta"
+            placeholderTextColor={Colors.textMuted}
+            style={[styles.input, { flex: 1.4 }]}
+          />
+          <TextInput
+            value={nuevaCuentaSaldo}
+            onChangeText={setNuevaCuentaSaldo}
+            placeholder="Saldo inicial"
+            placeholderTextColor={Colors.textMuted}
+            keyboardType="decimal-pad"
+            style={[styles.input, { flex: 1 }]}
+          />
+          <Pressable onPress={handleCrearCuenta} style={styles.addBtn}>
+            <Ionicons name="add" size={20} color={Colors.textOnAccent} />
+          </Pressable>
+        </View>
+
+        {cuentas.map((c) => (
+          <View key={c.id} style={styles.itemRow}>
+            <View>
+              <Text style={[styles.itemTitle, !c.activa && { color: Colors.textMuted }]}>
+                {c.nombre}
+              </Text>
+              <Text style={styles.itemSub}>Saldo inicial: {c.saldo_inicial.toFixed(2)} €</Text>
+            </View>
+            <Pressable onPress={() => handleToggleCuenta(c)}>
+              <Text style={{ color: c.activa ? Colors.emerald : Colors.pomerade, fontSize: 12 }}>
+                {c.activa ? 'Activa' : 'Inactiva'}
+              </Text>
+            </Pressable>
+          </View>
+        ))}
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  content: {
+    padding: 16,
+    paddingBottom: 40,
+    gap: 14,
+  },
+  card: {
+    backgroundColor: Colors.surface,
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  cardHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  cardTitle: {
+    color: Colors.textPrimary,
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  cardSubtitle: {
+    color: Colors.textSecondary,
+    fontSize: 12,
+    lineHeight: 17,
+    marginBottom: 12,
+  },
+  linkText: {
+    color: Colors.emerald,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  primaryExportBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: Colors.emerald,
+    borderRadius: 10,
+    paddingVertical: 12,
+  },
+  primaryExportText: {
+    color: Colors.textOnAccent,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  miniLabel: {
+    color: Colors.textSecondary,
+    fontSize: 12,
+    marginTop: 12,
+    marginBottom: 6,
+  },
+  csvRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  csvBtn: {
+    flex: 1,
+    backgroundColor: Colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 8,
+    paddingVertical: 9,
+    alignItems: 'center',
+  },
+  csvBtnText: {
+    color: Colors.textPrimary,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  addRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 8,
+    marginBottom: 8,
+  },
+  input: {
+    backgroundColor: Colors.background,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    color: Colors.textPrimary,
+    fontSize: 13,
+  },
+  addBtn: {
+    backgroundColor: Colors.emerald,
+    borderRadius: 8,
+    width: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  itemRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 9,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  itemTitle: {
+    color: Colors.textPrimary,
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  itemSub: {
+    color: Colors.textMuted,
+    fontSize: 11,
+    marginTop: 2,
+  },
+  emptyMiniText: {
+    color: Colors.textMuted,
+    fontSize: 12,
+    marginTop: 6,
+  },
+  subFormBox: {
+    backgroundColor: Colors.background,
+    borderRadius: 10,
+    padding: 10,
+    marginVertical: 8,
+    gap: 8,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  rowGap: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  miniPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 14,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  miniPillActive: {
+    backgroundColor: Colors.emeraldSoft,
+    borderColor: Colors.emerald,
+  },
+  miniPillText: {
+    color: Colors.textSecondary,
+    fontSize: 12,
+    textTransform: 'capitalize',
+  },
+  miniPillTextActive: {
+    color: Colors.emerald,
+    fontWeight: '700',
+  },
+  saveMiniBtn: {
+    backgroundColor: Colors.emerald,
+    borderRadius: 8,
+    paddingVertical: 9,
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  saveMiniBtnText: {
+    color: Colors.textOnAccent,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+});

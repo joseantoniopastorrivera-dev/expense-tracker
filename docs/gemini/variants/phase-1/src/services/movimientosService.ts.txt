@@ -1,0 +1,182 @@
+import { getDatabase } from '../db/database';
+import {
+  EstadoMovimiento,
+  MovimientoDetalle,
+  TipoMovimiento,
+} from '../models';
+import { catalogosService } from './catalogosService';
+
+export interface NuevoMovimientoInput {
+  tipo: TipoMovimiento;
+  importe: number;
+  fecha: string; // YYYY-MM-DD
+  hora?: string | null;
+  estado?: EstadoMovimiento;
+  cuenta_id: number;
+  cuenta_destino_id?: number | null;
+  categoria_id?: number | null;
+  lugar_id?: number | null;
+  nota?: string | null;
+  recurrente_id?: number | null;
+  etiquetas?: string[]; // Nombres de etiquetas: ['vino', 'amigos']
+}
+
+export interface FiltrosMovimiento {
+  tipo?: TipoMovimiento;
+  estado?: EstadoMovimiento;
+  cuenta_id?: number;
+  categoria_id?: number;
+  lugar_id?: number;
+  fecha_desde?: string;
+  fecha_hasta?: string;
+  busqueda?: string;
+}
+
+export interface SaldoCuenta {
+  id: number;
+  nombre: string;
+  tipo: string;
+  saldo_actual: number;
+}
+
+export const movimientosService = {
+  async crearMovimiento(input: NuevoMovimientoInput): Promise<number> {
+    const db = await getDatabase();
+    let movimientoId = 0;
+
+    await db.withTransactionAsync(async () => {
+      const res = await db.runAsync(
+        `INSERT INTO movimientos (
+          tipo, importe, fecha, hora, estado, cuenta_id, cuenta_destino_id,
+          categoria_id, lugar_id, nota, recurrente_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          input.tipo,
+          input.importe,
+          input.fecha,
+          input.hora ?? null,
+          input.estado ?? 'pagado',
+          input.cuenta_id,
+          input.tipo === 'transferencia' ? input.cuenta_destino_id ?? null : null,
+          input.tipo === 'transferencia' ? null : input.categoria_id ?? null,
+          input.lugar_id ?? null,
+          input.nota?.trim() || null,
+          input.recurrente_id ?? null,
+        ]
+      );
+
+      movimientoId = res.lastInsertRowId;
+
+      if (input.etiquetas && input.etiquetas.length > 0) {
+        for (const tag of input.etiquetas) {
+          if (!tag.trim()) continue;
+          const etiquetaId = await catalogosService.obtenerOCrearEtiqueta(tag);
+          await db.runAsync(
+            'INSERT OR IGNORE INTO movimiento_etiquetas (movimiento_id, etiqueta_id) VALUES (?, ?)',
+            [movimientoId, etiquetaId]
+          );
+        }
+      }
+    });
+
+    return movimientoId;
+  },
+
+  async getMovimientos(filtros: FiltrosMovimiento = {}, limite = 100): Promise<MovimientoDetalle[]> {
+    const db = await getDatabase();
+    const condiciones: string[] = [];
+    const params: (string | number)[] = [];
+
+    if (filtros.tipo) {
+      condiciones.push('m.tipo = ?');
+      params.push(filtros.tipo);
+    }
+    if (filtros.estado) {
+      condiciones.push('m.estado = ?');
+      params.push(filtros.estado);
+    }
+    if (filtros.cuenta_id) {
+      condiciones.push('(m.cuenta_id = ? OR m.cuenta_destino_id = ?)');
+      params.push(filtros.cuenta_id, filtros.cuenta_id);
+    }
+    if (filtros.categoria_id) {
+      condiciones.push('(m.categoria_id = ? OR cat.padre_id = ?)');
+      params.push(filtros.categoria_id, filtros.categoria_id);
+    }
+    if (filtros.lugar_id) {
+      condiciones.push('m.lugar_id = ?');
+      params.push(filtros.lugar_id);
+    }
+    if (filtros.fecha_desde) {
+      condiciones.push('m.fecha >= ?');
+      params.push(filtros.fecha_desde);
+    }
+    if (filtros.fecha_hasta) {
+      condiciones.push('m.fecha <= ?');
+      params.push(filtros.fecha_hasta);
+    }
+    if (filtros.busqueda && filtros.busqueda.trim()) {
+      condiciones.push('(m.nota LIKE ? OR l.nombre LIKE ? OR cat.nombre LIKE ?)');
+      const term = `%${filtros.busqueda.trim()}%`;
+      params.push(term, term, term);
+    }
+
+    const whereClause = condiciones.length > 0 ? `WHERE ${condiciones.join(' AND ')}` : '';
+    params.push(limite);
+
+    const sql = `
+      SELECT
+        m.*,
+        c_origen.nombre AS cuenta_nombre,
+        c_destino.nombre AS cuenta_destino_nombre,
+        cat.nombre AS categoria_nombre,
+        cat_padre.nombre AS categoria_padre_nombre,
+        l.nombre AS lugar_nombre,
+        l.es_favorito AS lugar_favorito,
+        GROUP_CONCAT(e.nombre, ', ') AS etiquetas
+      FROM movimientos m
+      INNER JOIN cuentas c_origen ON m.cuenta_id = c_origen.id
+      LEFT JOIN cuentas c_destino ON m.cuenta_destino_id = c_destino.id
+      LEFT JOIN categorias cat ON m.categoria_id = cat.id
+      LEFT JOIN categorias cat_padre ON cat.padre_id = cat_padre.id
+      LEFT JOIN lugares l ON m.lugar_id = l.id
+      LEFT JOIN movimiento_etiquetas me ON m.id = me.movimiento_id
+      LEFT JOIN etiquetas e ON me.etiqueta_id = e.id
+      ${whereClause}
+      GROUP BY m.id
+      ORDER BY m.fecha DESC, COALESCE(m.hora, '00:00') DESC, m.id DESC
+      LIMIT ?
+    `;
+
+    return db.getAllAsync<MovimientoDetalle>(sql, params);
+  },
+
+  async getSaldosCuentas(): Promise<SaldoCuenta[]> {
+    const db = await getDatabase();
+    return db.getAllAsync<SaldoCuenta>(`
+SELECT
+        c.id,
+        c.nombre,
+        c.tipo,
+        c.saldo_inicial
+        + COALESCE((SELECT SUM(importe) FROM movimientos WHERE cuenta_id = c.id AND tipo = 'ingreso' AND estado = 'pagado'), 0)
+        - COALESCE((SELECT SUM(importe) FROM movimientos WHERE cuenta_id = c.id AND tipo = 'gasto' AND estado = 'pagado'), 0)
+        - COALESCE((SELECT SUM(importe) FROM movimientos WHERE cuenta_id = c.id AND tipo = 'transferencia' AND estado = 'pagado'), 0)
+        + COALESCE((SELECT SUM(importe) FROM movimientos WHERE cuenta_destino_id = c.id AND tipo = 'transferencia' AND estado = 'pagado'), 0)
+        AS saldo_actual
+      FROM cuentas c
+      WHERE c.activa = 1
+      ORDER BY c.id ASC
+    `);
+  },
+
+  async marcarComoPagado(id: number): Promise<void> {
+    const db = await getDatabase();
+    await db.runAsync("UPDATE movimientos SET estado = 'pagado' WHERE id = ?", [id]);
+  },
+
+  async eliminarMovimiento(id: number): Promise<void> {
+    const db = await getDatabase();
+    await db.runAsync('DELETE FROM movimientos WHERE id = ?', [id]);
+  },
+};

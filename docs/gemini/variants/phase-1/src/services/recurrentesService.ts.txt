@@ -1,0 +1,125 @@
+import { getDatabase } from '../db/database';
+import { FrecuenciaRecurrente, Recurrente, TipoMovimiento } from '../models';
+
+export interface NuevaRecurrenteInput {
+  tipo: TipoMovimiento;
+  importe: number;
+  cuenta_id: number;
+  categoria_id?: number | null;
+  frecuencia: FrecuenciaRecurrente;
+  proxima_fecha: string; // YYYY-MM-DD
+}
+
+function calcularSiguienteFecha(fechaISO: string, frecuencia: FrecuenciaRecurrente): string {
+  const [anio, mes, dia] = fechaISO.split('-').map(Number);
+  const fecha = new Date(Date.UTC(anio, mes - 1, dia));
+
+  switch (frecuencia) {
+    case 'diaria':
+      fecha.setUTCDate(fecha.getUTCDate() + 1);
+      break;
+    case 'semanal':
+      fecha.setUTCDate(fecha.getUTCDate() + 7);
+      break;
+    case 'mensual':
+      fecha.setUTCMonth(fecha.getUTCMonth() + 1);
+      break;
+    case 'anual':
+      fecha.setUTCFullYear(fecha.getUTCFullYear() + 1);
+      break;
+  }
+
+  return fecha.toISOString().slice(0, 10);
+}
+
+function obtenerFechaHoyISO(): string {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+export const recurrentesService = {
+  async getRecurrentes(soloActivas = true): Promise<Recurrente[]> {
+    const db = await getDatabase();
+    const sql = soloActivas
+      ? 'SELECT *FROM recurrentes WHERE activa = 1 ORDER BY proxima_fecha ASC'
+      : 'SELECT* FROM recurrentes ORDER BY activa DESC, proxima_fecha ASC';
+    return db.getAllAsync<Recurrente>(sql);
+  },
+
+  async crearRecurrente(input: NuevaRecurrenteInput): Promise<number> {
+    const db = await getDatabase();
+    const res = await db.runAsync(
+      `INSERT INTO recurrentes (tipo, importe, cuenta_id, categoria_id, frecuencia, proxima_fecha, activa)
+       VALUES (?, ?, ?, ?, ?, ?, 1)`,
+      [
+        input.tipo,
+        input.importe,
+        input.cuenta_id,
+        input.categoria_id ?? null,
+        input.frecuencia,
+        input.proxima_fecha,
+      ]
+    );
+    return res.lastInsertRowId;
+  },
+
+  async toggleActiva(id: number, activa: boolean): Promise<void> {
+    const db = await getDatabase();
+    await db.runAsync('UPDATE recurrentes SET activa = ? WHERE id = ?', [activa ? 1 : 0, id]);
+  },
+
+  /**
+
+- Comprueba reglas recurrentes vencidas hasta hoy y genera los movimientos pendientes.
+- Devuelve el número de movimientos generados.
+   */
+  async procesarPendientes(): Promise<number> {
+    const db = await getDatabase();
+    const hoy = obtenerFechaHoyISO();
+    const activas = await db.getAllAsync<Recurrente>(
+      'SELECT* FROM recurrentes WHERE activa = 1 AND proxima_fecha <= ?',
+      [hoy]
+    );
+
+    if (activas.length === 0) return 0;
+
+    let generados = 0;
+
+    await db.withTransactionAsync(async () => {
+      for (const regla of activas) {
+        let fechaIteracion = regla.proxima_fecha;
+
+        // Si han pasado varios periodos sin abrir la app, genera cada ocurrencia vencida
+        while (fechaIteracion <= hoy) {
+          await db.runAsync(
+            `INSERT INTO movimientos (
+              tipo, importe, fecha, estado, cuenta_id, categoria_id, nota, recurrente_id
+            ) VALUES (?, ?, ?, 'pagado', ?, ?, ?, ?)`,
+            [
+              regla.tipo,
+              regla.importe,
+              fechaIteracion,
+              regla.cuenta_id,
+              regla.categoria_id,
+              `Recurrente (${regla.frecuencia})`,
+              regla.id,
+            ]
+          );
+
+          generados++;
+          fechaIteracion = calcularSiguienteFecha(fechaIteracion, regla.frecuencia);
+        }
+
+        await db.runAsync('UPDATE recurrentes SET proxima_fecha = ? WHERE id = ?', [
+          fechaIteracion,
+          regla.id,
+        ]);
+      }
+    });
+
+    return generados;
+  },
+};

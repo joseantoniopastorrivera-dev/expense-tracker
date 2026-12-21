@@ -1,0 +1,212 @@
+// app/(tabs)/index.tsx
+import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import {
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { MovimientoDetalle } from '../../src/models';
+import {
+  movimientosService,
+  SaldoCuenta,
+} from '../../src/services/movimientosService';
+
+export default function InicioScreen() {
+  const router = useRouter();
+  const [saldos, setSaldos] = useState<SaldoCuenta[]>([]);
+  const [recientes, setRecientes] = useState<MovimientoDetalle[]>([]);
+  const [cargando, setCargando] = useState(false);
+
+  const cargarDatos = useCallback(async () => {
+    setCargando(true);
+    try {
+      const [listaSaldos, listaMovs] = await Promise.all([
+        movimientosService.getSaldosCuentas(),
+        movimientosService.getMovimientos({}, 6),
+      ]);
+      setSaldos(listaSaldos);
+      setRecientes(listaMovs);
+    } finally {
+      setCargando(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      cargarDatos();
+    }, [cargarDatos])
+  );
+
+  const balanceTotal = saldos.reduce((acc, c) => acc + c.saldo_actual, 0);
+
+  const formatearEuros = (valor: number) =>
+    `${valor.toLocaleString('es-ES', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })} €`;
+
+  return (
+    <View style={styles.container}>
+      <FlatList
+        data={recientes}
+        keyExtractor={(item) => String(item.id)}
+        refreshControl={
+          <RefreshControl refreshing={cargando} onRefresh={cargarDatos} tintColor="#50C878" />
+        }
+        contentContainerStyle={styles.listContent}
+        ListHeaderComponent={
+          <>
+            {/*Tarjeta de Balance Global*/}
+            <View style={styles.heroCard}>
+              <Text style={styles.heroLabel}>Balance Total</Text>
+              <Text style={styles.heroAmount}>{formatearEuros(balanceTotal)}</Text>
+            </View>
+
+            {/* Desglose por Cuentas */}
+            <Text style={styles.sectionTitle}>Cuentas activas</Text>
+            <View style={styles.cuentasGrid}>
+              {saldos.map((cuenta) => (
+                <View key={cuenta.id} style={styles.cuentaCard}>
+                  <Text style={styles.cuentaNombre} numberOfLines={1}>
+                    {cuenta.nombre}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.cuentaSaldo,
+                      cuenta.saldo_actual < 0 && styles.textoNegativo,
+                    ]}
+                  >
+                    {formatearEuros(cuenta.saldo_actual)}
+                  </Text>
+                </View>
+              ))}
+            </View>
+
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionTitle}>Últimos movimientos</Text>
+              <Pressable onPress={() => router.push('/(tabs)/historial')}>
+                <Text style={styles.linkText}>Ver todos</Text>
+              </Pressable>
+            </View>
+          </>
+        }
+        ListEmptyComponent={
+          <Text style={styles.emptyText}>
+            Aún no hay movimientos registrados. Pulsa + para añadir el primero.
+          </Text>
+        }
+        renderItem={({ item }) => {
+          const esGasto = item.tipo === 'gasto';
+          const esIngreso = item.tipo === 'ingreso';
+          const signo = esGasto ? '-' : esIngreso ? '+' : '⇄';
+
+          return (
+            <View style={styles.movRow}>
+              <View style={styles.movInfo}>
+                <Text style={styles.movTitulo} numberOfLines={1}>
+                  {item.lugar_nombre
+                    ? `${item.lugar_nombre} · ${item.categoria_nombre ?? 'Sin categoría'}`
+                    : item.categoria_nombre ?? 'Transferencia'}
+                </Text>
+                <Text style={styles.movSubtitulo} numberOfLines={1}>
+                  {item.fecha} · {item.cuenta_nombre}
+                  {item.estado === 'pendiente' ? ' · PENDIENTE' : ''}
+                  {item.nota ? ` · ${item.nota}` : ''}
+                </Text>
+              </View>
+              <Text
+                style={[
+                  styles.movImporte,
+                  esGasto && styles.textoNegativo,
+                  esIngreso && styles.textoPositivo,
+                ]}
+              >
+                {signo} {formatearEuros(item.importe)}
+              </Text>
+            </View>
+          );
+        }}
+      />
+
+      {/* Botón flotante Nuevo Movimiento */}
+      <Pressable
+        style={styles.fab}
+        onPress={() => router.push('/nuevo')}
+        accessibilityLabel="Añadir nuevo movimiento"
+      >
+        <Ionicons name="add" size={30} color="#121212" />
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#0D0D0D' },
+  listContent: { padding: 16, paddingBottom: 96 },
+  heroCard: {
+    backgroundColor: '#1A1A1A',
+    borderRadius: 16,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: '#2A2A2A',
+    marginBottom: 20,
+  },
+  heroLabel: { color: '#A0A0A0', fontSize: 13, textTransform: 'uppercase', letterSpacing: 1 },
+  heroAmount: { color: '#FFFFFF', fontSize: 34, fontWeight: '700', marginTop: 6 },
+  sectionTitle: { color: '#E0E0E0', fontSize: 16, fontWeight: '600', marginBottom: 10 },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 18,
+    marginBottom: 10,
+  },
+  linkText: { color: '#50C878', fontSize: 14, fontWeight: '500' },
+  cuentasGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  cuentaCard: {
+    backgroundColor: '#161616',
+    borderRadius: 12,
+    padding: 12,
+    minWidth: '48%',
+    flexGrow: 1,
+    borderWidth: 1,
+    borderColor: '#242424',
+  },
+  cuentaNombre: { color: '#9E9E9E', fontSize: 13 },
+  cuentaSaldo: { color: '#FFFFFF', fontSize: 17, fontWeight: '600', marginTop: 4 },
+  movRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#161616',
+    padding: 14,
+    borderRadius: 12,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: '#222222',
+  },
+  movInfo: { flex: 1, paddingRight: 12 },
+  movTitulo: { color: '#FFFFFF', fontSize: 15, fontWeight: '500' },
+  movSubtitulo: { color: '#8E8E93', fontSize: 12, marginTop: 3 },
+  movImporte: { color: '#E0E0E0', fontSize: 15, fontWeight: '700' },
+  textoNegativo: { color: '#C0392B' },
+  textoPositivo: { color: '#50C878' },
+  emptyText: { color: '#757575', textAlign: 'center', marginTop: 24, fontSize: 14 },
+  fab: {
+    position: 'absolute',
+    right: 20,
+    bottom: 24,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#50C878',
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 6,
+  },
+});

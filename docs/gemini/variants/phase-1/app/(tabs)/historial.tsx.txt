@@ -1,0 +1,325 @@
+// app/(tabs)/historial.tsx
+import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
+import {
+  Alert,
+  FlatList,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { Categoria, Cuenta, Lugar, MovimientoDetalle } from '../../src/models';
+import { catalogosService } from '../../src/services/catalogosService';
+import { FiltrosMovimiento, movimientosService } from '../../src/services/movimientosService';
+
+export default function HistorialScreen() {
+  const [movimientos, setMovimientos] = useState<MovimientoDetalle[]>([]);
+  const [lugares, setLugares] = useState<Lugar[]>([]);
+  const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [cuentas, setCuentas] = useState<Cuenta[]>([]);
+
+  const [busqueda, setBusqueda] = useState('');
+  const [lugarSeleccionado, setLugarSeleccionado] = useState<number | undefined>(undefined);
+  const [categoriaSeleccionada, setCategoriaSeleccionada] = useState<number | undefined>(undefined);
+  const [cuentaSeleccionada, setCuentaSeleccionada] = useState<number | undefined>(undefined);
+  const [soloPendientes, setSoloPendientes] = useState(false);
+
+  const cargarCatalogos = useCallback(async () => {
+    const [lugs, cats, ctas] = await Promise.all([
+      catalogosService.getLugares(false),
+      catalogosService.getCategorias(),
+      catalogosService.getCuentas(false),
+    ]);
+    setLugares(lugs);
+    setCategorias(cats);
+    setCuentas(ctas);
+  }, []);
+
+  const cargarMovimientos = useCallback(async () => {
+    const filtros: FiltrosMovimiento = {
+      busqueda: busqueda.trim() || undefined,
+      lugar_id: lugarSeleccionado,
+      categoria_id: categoriaSeleccionada,
+      cuenta_id: cuentaSeleccionada,
+      estado: soloPendientes ? 'pendiente' : undefined,
+    };
+    const lista = await movimientosService.getMovimientos(filtros, 300);
+    setMovimientos(lista);
+  }, [busqueda, lugarSeleccionado, categoriaSeleccionada, cuentaSeleccionada, soloPendientes]);
+
+  useFocusEffect(
+    useCallback(() => {
+      cargarCatalogos();
+      cargarMovimientos();
+    }, [cargarCatalogos, cargarMovimientos])
+  );
+
+  // Resumen instantáneo de los registros filtrados
+  const resumenFiltro = useMemo(() => {
+    let gastos = 0;
+    let ingresos = 0;
+    for (const m of movimientos) {
+      if (m.tipo === 'gasto') gastos += m.importe;
+      if (m.tipo === 'ingreso') ingresos += m.importe;
+    }
+    return {
+      totalRegistros: movimientos.length,
+      gastos,
+      ingresos,
+    };
+  }, [movimientos]);
+
+  const limpiarFiltros = () => {
+    setBusqueda('');
+    setLugarSeleccionado(undefined);
+    setCategoriaSeleccionada(undefined);
+    setCuentaSeleccionada(undefined);
+    setSoloPendientes(false);
+  };
+
+  const handleOpcionesMovimiento = (item: MovimientoDetalle) => {
+    const botones = [
+      {
+        text: 'Eliminar',
+        style: 'destructive' as const,
+        onPress: async () => {
+          await movimientosService.eliminarMovimiento(item.id);
+          cargarMovimientos();
+        },
+      },
+      { text: 'Cancelar', style: 'cancel' as const },
+    ];
+
+    if (item.estado === 'pendiente') {
+      botones.unshift({
+        text: 'Marcar como pagado',
+        style: 'default' as const,
+        onPress: async () => {
+          await movimientosService.marcarComoPagado(item.id);
+          cargarMovimientos();
+        },
+      });
+    }
+
+    Alert.alert(
+      item.lugar_nombre ?? item.categoria_nombre ?? 'Movimiento',
+      `${item.fecha} · ${item.importe.toFixed(2)} €`,
+      botones
+    );
+  };
+
+  const hayFiltrosActivos =
+    Boolean(busqueda) ||
+    lugarSeleccionado !== undefined ||
+    categoriaSeleccionada !== undefined ||
+    cuentaSeleccionada !== undefined ||
+    soloPendientes;
+
+  return (
+    <View style={styles.container}>
+      {/*Buscador y Filtros*/}
+      <View style={styles.filtersBox}>
+        <View style={styles.searchRow}>
+          <Ionicons name="search" size={18} color="#8E8E93" />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Buscar nota, sitio o categoría..."
+            placeholderTextColor="#666"
+            value={busqueda}
+            onChangeText={setBusqueda}
+          />
+          {hayFiltrosActivos && (
+            <Pressable onPress={limpiarFiltros}>
+              <Text style={styles.clearText}>Limpiar</Text>
+            </Pressable>
+          )}
+        </View>
+
+        {/* Filtro por Lugares / Sitios de confianza */}
+        {lugares.length > 0 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
+            {lugares.map((l) => {
+              const activo = lugarSeleccionado === l.id;
+              return (
+                <Pressable
+                  key={`lug-${l.id}`}
+                  style={[styles.chip, activo && styles.chipActive]}
+                  onPress={() => setLugarSeleccionado(activo ? undefined : l.id)}
+                >
+                  <Text style={[styles.chipText, activo && styles.chipTextActive]}>
+                    {l.es_favorito ? `★ ${l.nombre}` : l.nombre}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        )}
+
+        {/* Filtro por Categorías y Estado Pendiente */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
+          <Pressable
+            style={[styles.chip, soloPendientes && styles.chipWarnActive]}
+            onPress={() => setSoloPendientes((p) => !p)}
+          >
+            <Text style={[styles.chipText, soloPendientes && styles.chipTextActive]}>
+              Pendientes
+            </Text>
+          </Pressable>
+
+          {categorias.map((c) => {
+            const activo = categoriaSeleccionada === c.id;
+            return (
+              <Pressable
+                key={`cat-${c.id}`}
+                style={[styles.chip, activo && styles.chipActive]}
+                onPress={() => setCategoriaSeleccionada(activo ? undefined : c.id)}
+              >
+                <Text style={[styles.chipText, activo && styles.chipTextActive]}>{c.nombre}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        {/* Filtro por Cuentas */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
+          {cuentas.map((cta) => {
+            const activo = cuentaSeleccionada === cta.id;
+            return (
+              <Pressable
+                key={`cta-${cta.id}`}
+                style={[styles.chip, activo && styles.chipActive]}
+                onPress={() => setCuentaSeleccionada(activo ? undefined : cta.id)}
+              >
+                <Text style={[styles.chipText, activo && styles.chipTextActive]}>{cta.nombre}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        {/* Tarjeta resumen de la consulta actual */}
+        <View style={styles.summaryBar}>
+          <Text style={styles.summaryText}>
+            Registros: <Text style={styles.summaryBold}>{resumenFiltro.totalRegistros}</Text>
+          </Text>
+          <Text style={styles.summaryText}>
+            Gasto: <Text style={styles.negativo}>-{resumenFiltro.gastos.toFixed(2)} €</Text>
+          </Text>
+          <Text style={styles.summaryText}>
+            Ingreso: <Text style={styles.positivo}>+{resumenFiltro.ingresos.toFixed(2)} €</Text>
+          </Text>
+        </View>
+      </View>
+
+      {/* Lista de Resultados */}
+      <FlatList
+        data={movimientos}
+        keyExtractor={(item) => String(item.id)}
+        contentContainerStyle={styles.listContent}
+        ListEmptyComponent={
+          <Text style={styles.emptyText}>No hay movimientos que coincidan con este filtro.</Text>
+        }
+        renderItem={({ item }) => {
+          const esGasto = item.tipo === 'gasto';
+          const esIngreso = item.tipo === 'ingreso';
+          const signo = esGasto ? '-' : esIngreso ? '+' : '⇄';
+
+          return (
+            <Pressable style={styles.row} onLongPress={() => handleOpcionesMovimiento(item)}>
+              <View style={styles.rowLeft}>
+                <Text style={styles.rowTitle} numberOfLines={1}>
+                  {item.lugar_nombre
+                    ? `${item.lugar_nombre} · ${item.categoria_nombre ?? 'Sin categoría'}`
+                    : item.categoria_nombre ?? 'Transferencia'}
+                </Text>
+                <Text style={styles.rowMeta} numberOfLines={2}>
+                  {item.fecha} · {item.cuenta_nombre}
+                  {item.cuenta_destino_nombre ? ` → ${item.cuenta_destino_nombre}` : ''}
+                  {item.estado === 'pendiente' ? ' · [PENDIENTE]' : ''}
+                  {item.nota ? `\n${item.nota}` : ''}
+                  {item.etiquetas ? `\n#${item.etiquetas.replace(/, /g, ' #')}` : ''}
+                </Text>
+              </View>
+              <Text
+                style={[
+                  styles.rowAmount,
+                  esGasto && styles.negativo,
+                  esIngreso && styles.positivo,
+                ]}
+              >
+                {signo} {item.importe.toFixed(2)} €
+              </Text>
+            </Pressable>
+          );
+        }}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#0D0D0D' },
+  filtersBox: {
+    backgroundColor: '#141414',
+    padding: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#242424',
+  },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#1E1E1E',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    marginBottom: 8,
+    gap: 8,
+  },
+  searchInput: { flex: 1, color: '#FFFFFF', paddingVertical: 9, fontSize: 14 },
+  clearText: { color: '#C0392B', fontWeight: '600', fontSize: 13 },
+  chipRow: { flexDirection: 'row', marginBottom: 6 },
+  chip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: '#1D1D1D',
+    borderWidth: 1,
+    borderColor: '#2C2C2C',
+    marginRight: 6,
+  },
+  chipActive: { backgroundColor: '#50C878', borderColor: '#50C878' },
+  chipWarnActive: { backgroundColor: '#FFD54F', borderColor: '#FFD54F' },
+  chipText: { color: '#CCCCCC', fontSize: 12 },
+  chipTextActive: { color: '#121212', fontWeight: '700' },
+  summaryBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 6,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#242424',
+  },
+  summaryText: { color: '#A0A0A0', fontSize: 12 },
+  summaryBold: { color: '#FFFFFF', fontWeight: '700' },
+  listContent: { padding: 12, paddingBottom: 32 },
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#161616',
+    padding: 13,
+    borderRadius: 12,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: '#222222',
+  },
+  rowLeft: { flex: 1, paddingRight: 10 },
+  rowTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
+  rowMeta: { color: '#8E8E93', fontSize: 12, marginTop: 3, lineHeight: 17 },
+  rowAmount: { color: '#E0E0E0', fontSize: 15, fontWeight: '700' },
+  negativo: { color: '#C0392B' },
+  positivo: { color: '#50C878' },
+  emptyText: { color: '#757575', textAlign: 'center', marginTop: 36, fontSize: 14 },
+});

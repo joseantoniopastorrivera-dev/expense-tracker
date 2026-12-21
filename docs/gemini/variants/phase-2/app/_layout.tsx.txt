@@ -1,0 +1,120 @@
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { getDatabase } from '../src/db/database';
+import { ejecutarSeedInicial } from '../src/db/seed';
+import { recurrentesService } from '../src/services';
+import { Colors } from '../src/theme/colors';
+
+export default function RootLayout() {
+  const [listo, setListo] = useState(false);
+  const [errorInit, setErrorInit] = useState<string | null>(null);
+
+  useEffect(() => {
+    let montado = true;
+
+    async function inicializarApp() {
+      try {
+        // 1. Abrir/crear base de datos y tablas (si tu database.ts lo hace en getDatabase)
+        await getDatabase();
+
+        // 2. Cargar datos iniciales solo si es la primera ejecución
+        await ejecutarSeedInicial();
+
+        // 3. Procesar gastos/ingresos recurrentes vencidos hasta hoy
+        const resultado = await recurrentesService.procesarVencidos('pendiente');
+
+        if (montado) {
+          setListo(true);
+
+          if (resultado.movimientosGenerados > 0) {
+            Alert.alert(
+              'Movimientos recurrentes',
+              `Se han generado ${resultado.movimientosGenerados} movimiento(s) periódico(s) pendiente(s) de revisión.`
+            );
+          }
+        }
+      } catch (err: any) {
+        if (montado) {
+          setErrorInit(err?.message ?? 'Error al inicializar la base de datos local.');
+        }
+      }
+    }
+
+    inicializarApp();
+
+    return () => {
+      montado = false;
+    };
+  }, []);
+
+  if (errorInit) {
+    return (
+      <View style={styles.centerContainer}>
+        <StatusBar style="light" />
+        <Text style={styles.errorTitle}>Error de base de datos</Text>
+        <Text style={styles.errorText}>{errorInit}</Text>
+      </View>
+    );
+  }
+
+  if (!listo) {
+    return (
+      <View style={styles.centerContainer}>
+        <StatusBar style="light" />
+        <ActivityIndicator size="large" color={Colors.emerald} />
+        <Text style={styles.loadingText}>Cargando base de datos local...</Text>
+      </View>
+    );
+  }
+
+  return (
+    <>
+      <StatusBar style="light" />
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: Colors.surface },
+          headerTintColor: Colors.textPrimary,
+          headerTitleStyle: { fontWeight: '600' },
+          contentStyle: { backgroundColor: Colors.background },
+        }}
+      >
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="nuevo"
+          options={{
+            title: 'Nuevo movimiento',
+            presentation: 'modal',
+          }}
+        />
+      </Stack>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  centerContainer: {
+    flex: 1,
+    backgroundColor: Colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  loadingText: {
+    marginTop: 12,
+    color: Colors.textSecondary,
+    fontSize: 14,
+  },
+  errorTitle: {
+    color: Colors.pomerade,
+    fontSize: 18,
+    fontWeight: '700',
+    marginBottom: 8,
+  },
+  errorText: {
+    color: Colors.textSecondary,
+    fontSize: 14,
+    textAlign: 'center',
+  },
+});

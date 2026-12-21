@@ -1,0 +1,539 @@
+import React, { useCallback, useState } from 'react';
+import {
+  Alert,
+  FlatList,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import {
+  categoriasService,
+  cuentasService,
+  etiquetasService,
+  FiltrosMovimiento,
+  lugaresService,
+  MovimientoDetallado,
+  movimientosService,
+  ResumenFiltrado,
+} from '../../src/services';
+import { Categoria, Cuenta, Etiqueta, Lugar } from '../../src/models';
+import { MovimientoItem } from '../../src/components/MovimientoItem';
+import { Colors } from '../../src/theme/colors';
+
+export default function HistorialScreen() {
+  const router = useRouter();
+
+  // Catálogos para filtros
+  const [cuentas, setCuentas] = useState<Cuenta[]>([]);
+  const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [lugares, setLugares] = useState<Lugar[]>([]);
+  const [etiquetas, setEtiquetas] = useState<Etiqueta[]>([]);
+
+  // Datos filtrados
+  const [movimientos, setMovimientos] = useState<MovimientoDetallado[]>([]);
+  const [resumen, setResumen] = useState<ResumenFiltrado>({
+    totalRegistros: 0,
+    totalGastos: 0,
+    totalIngresos: 0,
+    balanceNeto: 0,
+  });
+
+  // Estado de UI y filtros activos
+  const [mostrarFiltros, setMostrarFiltros] = useState(false);
+  const [busquedaNota, setBusquedaNota] = useState('');
+  const [tipoFiltro, setTipoFiltro] = useState<'gasto' | 'ingreso' | 'transferencia' | undefined>();
+  const [estadoFiltro, setEstadoFiltro] = useState<'pagado' | 'pendiente' | undefined>();
+  const [cuentaIdFiltro, setCuentaIdFiltro] = useState<number | undefined>();
+  const [categoriaIdFiltro, setCategoriaIdFiltro] = useState<number | undefined>();
+  const [lugarIdFiltro, setLugarIdFiltro] = useState<number | undefined>();
+  const [etiquetaIdFiltro, setEtiquetaIdFiltro] = useState<number | undefined>();
+  const [fechaDesde, setFechaDesde] = useState('');
+  const [fechaHasta, setFechaHasta] = useState('');
+
+  const construirFiltrosActuales = useCallback((): FiltrosMovimiento => {
+    const f: FiltrosMovimiento = {
+      incluirSubcategorias: true,
+    };
+
+    if (busquedaNota.trim()) f.busquedaNota = busquedaNota.trim();
+    if (tipoFiltro) f.tipo = tipoFiltro;
+    if (estadoFiltro) f.estado = estadoFiltro;
+    if (cuentaIdFiltro) f.cuentaId = cuentaIdFiltro;
+    if (categoriaIdFiltro) f.categoriaId = categoriaIdFiltro;
+    if (lugarIdFiltro) f.lugarId = lugarIdFiltro;
+    if (etiquetaIdFiltro) f.etiquetaIds = [etiquetaIdFiltro];
+    if (/^\d{4}-\d{2}-\d{2}$/.test(fechaDesde.trim())) f.fechaDesde = fechaDesde.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(fechaHasta.trim())) f.fechaHasta = fechaHasta.trim();
+
+    return f;
+  }, [
+    busquedaNota,
+    tipoFiltro,
+    estadoFiltro,
+    cuentaIdFiltro,
+    categoriaIdFiltro,
+    lugarIdFiltro,
+    etiquetaIdFiltro,
+    fechaDesde,
+    fechaHasta,
+  ]);
+
+  const cargarTodo = useCallback(async () => {
+    try {
+      const filtros = construirFiltrosActuales();
+
+      const [cuentasData, catData, lugaresData, tagsData, movsData, resumenData] =
+        await Promise.all([
+          cuentasService.listar(false),
+          categoriasService.listar(),
+          lugaresService.listar(),
+          etiquetasService.listar(),
+          movimientosService.listar(filtros),
+          movimientosService.obtenerResumenFiltrado(filtros),
+        ]);
+
+      setCuentas(cuentasData);
+      setCategorias(catData);
+      setLugares(lugaresData);
+      setEtiquetas(tagsData);
+      setMovimientos(movsData);
+      setResumen(resumenData);
+    } catch (err) {
+      console.error('Error cargando historial:', err);
+    }
+  }, [construirFiltrosActuales]);
+
+  useFocusEffect(
+    useCallback(() => {
+      cargarTodo();
+    }, [cargarTodo])
+  );
+
+  const limpiarFiltros = () => {
+    setBusquedaNota('');
+    setTipoFiltro(undefined);
+    setEstadoFiltro(undefined);
+    setCuentaIdFiltro(undefined);
+    setCategoriaIdFiltro(undefined);
+    setLugarIdFiltro(undefined);
+    setEtiquetaIdFiltro(undefined);
+    setFechaDesde('');
+    setFechaHasta('');
+  };
+
+  const hayFiltrosActivos = Boolean(
+    busquedaNota.trim() ||
+      tipoFiltro ||
+      estadoFiltro ||
+      cuentaIdFiltro ||
+      categoriaIdFiltro ||
+      lugarIdFiltro ||
+      etiquetaIdFiltro ||
+      fechaDesde.trim() ||
+      fechaHasta.trim()
+  );
+
+  const lugarSeleccionadoObj = lugares.find((l) => l.id === lugarIdFiltro);
+
+  const handleEditar = (mov: MovimientoDetallado) => {
+    router.push({ pathname: '/nuevo', params: { id: String(mov.id) } });
+  };
+
+  const handleToggleEstado = (mov: MovimientoDetallado) => {
+    const siguiente = mov.estado === 'pendiente' ? 'pagado' : 'pendiente';
+    Alert.alert('Cambiar estado', `¿Marcar este registro como "${siguiente}"?`, [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Confirmar',
+        onPress: async () => {
+          await movimientosService.cambiarEstado(mov.id, siguiente);
+          await cargarTodo();
+        },
+      },
+    ]);
+  };
+
+  return (
+    <View style={styles.screen}>
+      {/*Barra superior de búsqueda + botón de filtros*/}
+      <View style={styles.searchBarRow}>
+        <View style={styles.searchInputBox}>
+          <Ionicons name="search-outline" size={18} color={Colors.textMuted} />
+          <TextInput
+            value={busquedaNota}
+            onChangeText={setBusquedaNota}
+            placeholder="Buscar en notas..."
+            placeholderTextColor={Colors.textMuted}
+            style={styles.searchInput}
+          />
+          {busquedaNota.length > 0 && (
+            <Pressable onPress={() => setBusquedaNota('')}>
+              <Ionicons name="close-circle" size={18} color={Colors.textMuted} />
+            </Pressable>
+          )}
+        </View>
+
+        <Pressable
+          onPress={() => setMostrarFiltros((v) => !v)}
+          style={[
+            styles.filterToggleBtn,
+            (mostrarFiltros || hayFiltrosActivos) && styles.filterToggleBtnActive,
+          ]}
+        >
+          <Ionicons
+            name="funnel-outline"
+            size={18}
+            color={mostrarFiltros || hayFiltrosActivos ? Colors.emerald : Colors.textPrimary}
+          />
+        </Pressable>
+      </View>
+
+      {/* Panel de filtros desplegable */}
+      {mostrarFiltros && (
+        <ScrollView style={styles.filtersPanel} contentContainerStyle={styles.filtersContent}>
+          <View style={styles.filtersTopRow}>
+            <Text style={styles.filtersTitle}>Filtros avanzados</Text>
+            {hayFiltrosActivos && (
+              <Pressable onPress={limpiarFiltros}>
+                <Text style={styles.clearLink}>Limpiar todo</Text>
+              </Pressable>
+            )}
+          </View>
+
+          {/* Tipo y Estado */}
+          <Text style={styles.filterGroupLabel}>Tipo y estado</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
+            {(['gasto', 'ingreso', 'transferencia'] as const).map((t) => {
+              const sel = tipoFiltro === t;
+              return (
+                <Pressable
+                  key={t}
+                  onPress={() => setTipoFiltro(sel ? undefined : t)}
+                  style={[styles.chip, sel && styles.chipActive]}
+                >
+                  <Text style={[styles.chipText, sel && styles.chipTextActive]}>
+                    {t.charAt(0).toUpperCase() + t.slice(1)}
+                  </Text>
+                </Pressable>
+              );
+            })}
+            {(['pagado', 'pendiente'] as const).map((est) => {
+              const sel = estadoFiltro === est;
+              return (
+                <Pressable
+                  key={est}
+                  onPress={() => setEstadoFiltro(sel ? undefined : est)}
+                  style={[styles.chip, sel && styles.chipActiveAmber]}
+                >
+                  <Text style={[styles.chipText, sel && styles.chipTextActiveAmber]}>
+                    {est === 'pagado' ? 'Pagado' : 'Pendiente'}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          {/* Sitios / Lugares */}
+          <Text style={styles.filterGroupLabel}>Sitio / Lugar de confianza</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
+            {lugares.map((l) => {
+              const sel = lugarIdFiltro === l.id;
+              return (
+                <Pressable
+                  key={l.id}
+                  onPress={() => setLugarIdFiltro(sel ? undefined : l.id)}
+                  style={[styles.chip, sel && styles.chipActive]}
+                >
+                  <Text style={[styles.chipText, sel && styles.chipTextActive]}>
+                    {l.es_favorito ? '★ ' : ''}
+                    {l.nombre}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          {/* Cuentas */}
+          <Text style={styles.filterGroupLabel}>Cuenta</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
+            {cuentas.map((c) => {
+              const sel = cuentaIdFiltro === c.id;
+              return (
+                <Pressable
+                  key={c.id}
+                  onPress={() => setCuentaIdFiltro(sel ? undefined : c.id)}
+                  style={[styles.chip, sel && styles.chipActive]}
+                >
+                  <Text style={[styles.chipText, sel && styles.chipTextActive]}>{c.nombre}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          {/* Categorías */}
+          <Text style={styles.filterGroupLabel}>Categoría</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
+            {categorias.map((cat) => {
+              const sel = categoriaIdFiltro === cat.id;
+              return (
+                <Pressable
+                  key={cat.id}
+                  onPress={() => setCategoriaIdFiltro(sel ? undefined : cat.id)}
+                  style={[styles.chip, sel && styles.chipActive]}
+                >
+                  <Text style={[styles.chipText, sel && styles.chipTextActive]}>{cat.nombre}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          {/* Etiquetas */}
+          {etiquetas.length > 0 && (
+            <>
+              <Text style={styles.filterGroupLabel}>Etiqueta</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
+                {etiquetas.map((tag) => {
+                  const sel = etiquetaIdFiltro === tag.id;
+                  return (
+                    <Pressable
+                      key={tag.id}
+                      onPress={() => setEtiquetaIdFiltro(sel ? undefined : tag.id)}
+                      style={[styles.chip, sel && styles.chipActive]}
+                    >
+                      <Text style={[styles.chipText, sel && styles.chipTextActive]}>
+                        #{tag.nombre}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </>
+          )}
+
+          {/* Rango de fechas */}
+          <Text style={styles.filterGroupLabel}>Rango de fechas (AAAA-MM-DD)</Text>
+          <View style={styles.dateRangeRow}>
+            <TextInput
+              value={fechaDesde}
+              onChangeText={setFechaDesde}
+              placeholder="Desde (2026-01-01)"
+              placeholderTextColor={Colors.textMuted}
+              style={styles.dateInput}
+            />
+            <TextInput
+              value={fechaHasta}
+              onChangeText={setFechaHasta}
+              placeholder="Hasta (2026-12-31)"
+              placeholderTextColor={Colors.textMuted}
+              style={styles.dateInput}
+            />
+          </View>
+        </ScrollView>
+      )}
+
+      {/* Tarjeta de conteo y totales de la consulta actual */}
+      <View style={styles.statsBanner}>
+        <View>
+          <Text style={styles.statsCount}>
+            {resumen.totalRegistros} {resumen.totalRegistros === 1 ? 'registro' : 'registros'}
+            {lugarSeleccionadoObj ? ` en ${lugarSeleccionadoObj.nombre}` : ''}
+          </Text>
+        </View>
+        <View style={styles.statsAmounts}>
+          {resumen.totalIngresos > 0 && (
+            <Text style={[styles.statMini, { color: Colors.emerald }]}>
+              +{resumen.totalIngresos.toFixed(2)} €
+            </Text>
+          )}
+          <Text style={[styles.statMini, { color: Colors.pomerade }]}>
+            -{resumen.totalGastos.toFixed(2)} €
+          </Text>
+        </View>
+      </View>
+
+      {/* Lista de resultados */}
+      <FlatList
+        data={movimientos}
+        keyExtractor={(item) => String(item.id)}
+        contentContainerStyle={styles.listContent}
+        renderItem={({ item }) => (
+          <MovimientoItem
+            movimiento={item}
+            onPress={handleEditar}
+            onLongPress={handleToggleEstado}
+          />
+        )}
+        ListEmptyComponent={
+          <View style={styles.emptyBox}>
+            <Text style={styles.emptyText}>No hay movimientos con estos filtros.</Text>
+          </View>
+        }
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  searchBarRow: {
+    flexDirection: 'row',
+    padding: 12,
+    gap: 8,
+    backgroundColor: Colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  searchInputBox: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.background,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    gap: 6,
+  },
+  searchInput: {
+    flex: 1,
+    color: Colors.textPrimary,
+    fontSize: 14,
+    paddingVertical: 8,
+  },
+  filterToggleBtn: {
+    width: 42,
+    borderRadius: 10,
+    backgroundColor: Colors.background,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterToggleBtnActive: {
+    borderColor: Colors.emerald,
+    backgroundColor: Colors.emeraldSoft,
+  },
+  filtersPanel: {
+    maxHeight: 330,
+    backgroundColor: Colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  filtersContent: {
+    padding: 12,
+    paddingBottom: 16,
+  },
+  filtersTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  filtersTitle: {
+    color: Colors.textPrimary,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  clearLink: {
+    color: Colors.pomerade,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  filterGroupLabel: {
+    color: Colors.textSecondary,
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  chipRow: {
+    flexDirection: 'row',
+  },
+  chip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: Colors.background,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginRight: 6,
+  },
+  chipActive: {
+    backgroundColor: Colors.emeraldSoft,
+    borderColor: Colors.emerald,
+  },
+  chipText: {
+    color: Colors.textSecondary,
+    fontSize: 12,
+  },
+  chipTextActive: {
+    color: Colors.emerald,
+    fontWeight: '700',
+  },
+  chipActiveAmber: {
+    backgroundColor: Colors.amberSoft,
+    borderColor: Colors.amber,
+  },
+  chipTextActiveAmber: {
+    color: Colors.amber,
+    fontWeight: '700',
+  },
+  dateRangeRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  dateInput: {
+    flex: 1,
+    backgroundColor: Colors.background,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    color: Colors.textPrimary,
+    fontSize: 12,
+  },
+  statsBanner: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: Colors.surfaceElevated,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  statsCount: {
+    color: Colors.textPrimary,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  statsAmounts: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  statMini: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  listContent: {
+    padding: 14,
+    paddingBottom: 32,
+  },
+  emptyBox: {
+    alignItems: 'center',
+    paddingVertical: 40,
+  },
+  emptyText: {
+    color: Colors.textSecondary,
+    fontSize: 14,
+  },
+});

@@ -1,0 +1,60 @@
+# Architecture
+
+This document describes the design agreed in the Gemini chats (`docs/gemini/`). The code may not follow it yet: `docs/revision.md` tracks every gap.
+
+## Stack
+
+- React Native + Expo SDK 52, TypeScript strict.
+- Navigation: Expo Router, with three tabs in `app/(tabs)/` and the `app/nuevo.tsx` modal.
+- Storage: SQLite through `expo-sqlite`, offline only, one database per phone.
+- Export: `expo-file-system` and `expo-sharing` write the full `.db` file or a filtered `.csv`.
+- Analysis: Metabase on a PC reads the exported `.db`.
+
+## Folder layout
+
+```text
+app/
+  _layout.tsx            Opens the database, runs due recurring rules, root stack
+  nuevo.tsx              Quick-entry modal for new and edited transactions (?id=)
+  (tabs)/
+    _layout.tsx          Bottom bar: Inicio, Historial, Ajustes and a central "+" button
+    index.tsx            Home: total balance, balance per account, month summary, latest entries
+    historial.tsx        Chronological list with search and combined filters
+    ajustes.tsx          Accounts, categories, places, recurring rules and export
+    nuevo-placeholder.tsx  Empty route behind the central "+" tab
+src/
+  db/                    Connection, schema, seed data and the Metabase view
+  models/                Domain types
+  services/              Business logic: catalogues, transactions, recurring rules, export
+  components/            Reusable UI: place selector, date and time input, transaction row
+  theme/                 Colours, radii and spacing
+docs/
+  architecture.md        This file
+  revision.md            Audit board
+  gemini/                Original Gemini chats and discarded file versions
+```
+
+The Expo template's example files (`app/(tabs)/explore.tsx`, `app/+not-found.tsx`, `components/`, `constants/`, `hooks/`) are still in the repo.
+
+## SQLite schema
+
+Defined in `src/db/schema.ts`. Amounts carry no currency column: every amount is in euros.
+
+| Table | Columns |
+| :--- | :--- |
+| `cuentas` | `id`, `nombre`, `tipo`, `saldo_inicial`, `activa` |
+| `categorias` | `id`, `nombre`, `padre_id`, `tipo` (`gasto` or `ingreso`), `icono`, `color` |
+| `lugares` | `id`, `nombre`, `categoria_id`, `es_favorito`, `notas` |
+| `movimientos` | `id`, `tipo` (`gasto`, `ingreso` or `transferencia`), `importe`, `fecha` (YYYY-MM-DD), `hora` (HH:MM, nullable), `estado` (`pagado` or `pendiente`), `cuenta_id`, `cuenta_destino_id`, `categoria_id`, `lugar_id` (nullable), `nota`, `recurrente_id` |
+| `recurrentes` | `id`, `tipo`, `importe`, `cuenta_id`, `categoria_id`, `frecuencia` (`diaria`, `semanal`, `mensual` or `anual`), `proxima_fecha`, `activa` |
+| `etiquetas` | `id`, `nombre` |
+| `movimiento_etiquetas` | `movimiento_id`, `etiqueta_id` |
+
+`categorias.padre_id` points to the parent category, so categories form a two-level tree. The view `v_movimientos_metabase` joins each transaction with its source and target accounts, its category and parent category, its place and its tags, so Metabase needs no manual joins.
+
+## Business rules
+
+- **Balance per account:** `saldo_inicial` + paid income − paid expenses + paid incoming transfers − paid outgoing transfers. A `pendiente` transaction leaves the real balance unchanged until it is marked `pagado`.
+- **Recurring rules:** on app start, every active rule with `proxima_fecha` on or before today creates its transactions, and `proxima_fecha` moves to the next date.
+- **Trusted places:** the place selector lists favourites (`es_favorito = 1`) first and can create a new place on the spot.
+- **Export:** the `.db` export runs a WAL checkpoint first, so the file holds the latest writes. The `.csv` export covers a week, a month, the full history or a custom range.

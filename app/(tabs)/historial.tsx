@@ -1,5 +1,5 @@
 // app/(tabs)/historial.tsx
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -115,7 +115,11 @@ export default function HistorialScreen() {
     }
   }, [params.estado, params.lugarId, router]);
 
+  // Number of the latest load, to discard the response of an earlier one
+  const ultimaCarga = useRef(0);
+
   const cargarDatos = useCallback(async () => {
+    const carga = ++ultimaCarga.current;
     const filtros: FiltrosMovimiento = {
       ...(mesFiltro ? rangoMes(mesFiltro) : {}),
       cuentaId: cuentaId ?? undefined,
@@ -136,6 +140,7 @@ export default function HistorialScreen() {
         movimientosService.listar(filtros),
         movimientosService.obtenerResumenFiltrado(filtros),
       ]);
+      if (carga !== ultimaCarga.current) return;
 
       setCuentas(cts);
       setCategorias(cats);

@@ -246,6 +246,23 @@ describe('history', () => {
     await esperar();
     expect(textos()).toContain('Estado: pendiente ×');
   });
+
+  it('R-038: a slow earlier search does not replace the latest one', async () => {
+    await movimientosService.crear({ ...gasto, nota: 'Café' });
+    await movimientosService.crear({ ...gasto, nota: 'Cine' });
+    await abrir(<HistorialScreen />);
+
+    const listar = movimientosService.listar;
+    jest.spyOn(movimientosService, 'listar').mockImplementation(async (filtros) => {
+      if (filtros?.busqueda === 'c') await new Promise((resolve) => setTimeout(resolve, 60));
+      return listar(filtros);
+    });
+    await escribirEn('Buscar nota, lugar, categoría...', 'c');
+    await escribirEn('Buscar nota, lugar, categoría...', 'caf');
+    for (let i = 0; i < 4; i++) await esperar();
+
+    expect(textos()).toContain('1 registro');
+  });
 });
 
 describe('settings', () => {

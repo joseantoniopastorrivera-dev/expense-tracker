@@ -67,14 +67,3 @@ export interface MovimientoEtiqueta {
   movimiento_id: number;
   etiqueta_id: number;
 }
-
-// Interfaz auxiliar para lecturas enriquecidas en UI o exportación CSV
-export interface MovimientoDetalle extends Movimiento {
-  cuenta_nombre: string;
-  cuenta_destino_nombre: string | null;
-  categoria_nombre: string | null;
-  categoria_padre_nombre: string | null;
-  lugar_nombre: string | null;
-  lugar_favorito: number | null;
-  etiquetas: string | null; // Concatenadas por coma
-}

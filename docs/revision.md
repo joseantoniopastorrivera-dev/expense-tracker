@@ -2,9 +2,9 @@
 
 ## Current state
 
-- **Last session (2026-12-21):** the owner asked to fix the findings, following the [proposal](#proposal-reconcile-screens-and-services) with option A. Steps 1 (tests and CI), 2 (database) and 3 (services) are done, with the suggested answers to the four [owner decisions](#decisions-for-the-owner). R-008, R-019 and R-021 are fixed in the services and wait for the screens.
+- **Last session (2026-12-21):** the owner asked to fix the findings, following the [proposal](#proposal-reconcile-screens-and-services) with option A and the suggested answers to the four [owner decisions](#decisions-for-the-owner). Steps 1 to 4 are done: `tsc` reports 0 errors, the app bundles for Android and iOS, and tests cover the services and the screens.
 - **Phase:** fixing the findings, one pull request per step.
-- **Next step:** step 4, the screens. Nothing has run on a phone yet.
+- **Next step:** step 5: remove the template files (R-006, R-007), then check the app on a phone. Nothing has run on a phone yet.
 
 ## Findings
 
@@ -12,14 +12,14 @@ Severity: critical / important / minor. Status: pending / fixed / discarded.
 
 | ID | Severity | File / module | Problem | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| R-001 | Critical | `app/`, `src/services/` | The app does not compile: `npx tsc --noEmit` reports 38 errors. 36 are TS2305: the phase 3 screens import named functions (`listarCuentas`, `crearMovimiento`, `exportarCSV`…) that the phase 2 services never export, because those services export objects (`cuentasService`, `recurrentesService`…). Each Gemini chat wrote its layer without seeing the others. | pending |
-| R-002 | Critical | `app/_layout.tsx` | Imports `initDatabase` from `src/db/schema`, which only exports `SCHEMA_SQL`. The connection lives in `getDatabase()` in `src/db/database.ts`. | pending |
+| R-001 | Critical | `app/`, `src/services/` | The app does not compile: `npx tsc --noEmit` reports 38 errors. 36 are TS2305: the phase 3 screens import named functions (`listarCuentas`, `crearMovimiento`, `exportarCSV`…) that the phase 2 services never export, because those services export objects (`cuentasService`, `recurrentesService`…). Each Gemini chat wrote its layer without seeing the others. | fixed |
+| R-002 | Critical | `app/_layout.tsx` | Imports `initDatabase` from `src/db/schema`, which only exports `SCHEMA_SQL`. The connection lives in `getDatabase()` in `src/db/database.ts`. | fixed |
 | R-003 | Important | `src/db/database.ts`, `src/db/seed.ts` | Two seeding paths: `seedInitialData()` runs inside `getDatabase()`, while `ejecutarSeedInicial()` in `seed.ts` is never called. | fixed |
 | R-004 | Important | `src/db/schema.ts` | `importe` and `saldo_inicial` are `REAL`, and no service rounds on input. Three expenses of 1.004 € and one of 0.004 € show as 1.00, 1.00, 1.00 and 0.00, yet the balance drops by 3.02. `obtenerResumenFiltrado()` returns 0.30000000000000004 for 0.1 + 0.2. Store integer cents. *(ran)* | fixed |
-| R-005 | Minor | `app/(tabs)/ajustes.tsx:150`, `app/nuevo.tsx:128` | Parameter `c` implicitly has type `any` (TS7006). | pending |
+| R-005 | Minor | `app/(tabs)/ajustes.tsx:150`, `app/nuevo.tsx:128` | Parameter `c` implicitly has type `any` (TS7006). | fixed |
 | R-006 | Minor | `app/(tabs)/explore.tsx`, `components/`, `constants/`, `hooks/` | The Expo template's example files remain. `explore.tsx` may show up as an extra tab because `app/(tabs)/_layout.tsx` never declares it; to verify on a device. | pending |
 | R-007 | Minor | `AGENTS.md` | The Expo template's agent guide says routes live in `src/app/`; this project uses `app/`. | pending |
-| R-008 | Critical | `app/nuevo.tsx:204`, `app/(tabs)/ajustes.tsx:212`, `:242` | `parseFloat(text.replace(',', '.'))` misreads thousands separators: `1.234,56` and `1.234` both become 1.234, so 1,234.56 € is saved as 1.23 €. It also accepts `12abc` as 12. The screen shows no error. *(ran)* | pending |
+| R-008 | Critical | `app/nuevo.tsx:204`, `app/(tabs)/ajustes.tsx:212`, `:242` | `parseFloat(text.replace(',', '.'))` misreads thousands separators: `1.234,56` and `1.234` both become 1.234, so 1,234.56 € is saved as 1.23 €. It also accepts `12abc` as 12. The screen shows no error. *(ran)* | fixed |
 | R-009 | Important | `src/services/movimientosService.ts:64`, `src/db/schema.ts` | The service and the schema accept a transfer with no target account, or with the same account on both sides. The source loses 50 € and no account receives it. Only the form in `nuevo.tsx` blocks this. `actualizar({ tipo: 'transferencia' })` has the same gap and keeps the old category. *(ran)* | fixed |
 | R-010 | Important | `src/services/`, `src/db/database.ts` | `withTransactionAsync` shares one connection. When two writes overlap, the second `BEGIN` fails and its `ROLLBACK` cancels the first write: two simultaneous `crear()` calls saved neither. `getDatabase()` has the same race on first use, because it caches the connection only after seeding: three parallel first calls all failed. *(ran)* | fixed |
 | R-011 | Important | `src/services/recurrentesService.ts:43` | Monthly rules drift. The next date derives from the previous, already shortened one: 31 Jan, 28 Feb, 28 Mar, 28 Apr… A yearly rule on 29 Feb stays on 28 Feb, even in leap years. The rule must remember its original day. *(ran)* | fixed |
@@ -30,16 +30,18 @@ Severity: critical / important / minor. Status: pending / fixed / discarded.
 | R-016 | Important | `src/services/`, `src/db/schema.ts` | No validation below the UI. The services store the dates `2026-02-31` and `hoy`, the time `99:99`, an income in an expense category, and turn -25 into 25. The date check in `nuevo.tsx` only tests the format, so `2026-02-31` passes it too. A rule with the date `10/06/2026` ends with `proxima_fecha = NaN-NaN-NaN` and never runs again. *(ran)* | fixed |
 | R-017 | Minor | `src/services/recurrentesService.ts:4` | The service offers `quincenal`, `bimestral`, `trimestral` and `semestral`, but the schema's `CHECK` rejects them, and `src/models` declares a second, shorter `FrecuenciaRecurrente`. *(ran)* | fixed |
 | R-018 | Important | `src/db/schema.ts` (`v_movimientos_metabase`) | Three traps for Metabase: `categoria_principal` is `NULL` when the transaction uses a main category, so grouping by it loses those rows; `impacto_neto` counts `pendiente` rows; and transfers count as 0 with no `saldo_inicial`, so the view cannot give the balance per account. *(ran)* | fixed |
-| R-019 | Important | `src/services/movimientosService.ts:275`, `app/(tabs)/historial.tsx:173` | Income and expense totals include `pendiente` transactions, while account balances exclude them. The two figures disagree on screen. *(ran)* | pending |
+| R-019 | Important | `src/services/movimientosService.ts:275`, `app/(tabs)/historial.tsx:173` | Income and expense totals include `pendiente` transactions, while account balances exclude them. The two figures disagree on screen. *(ran)* | fixed |
 | R-020 | Important | `src/db/schema.ts` (`recurrentes`) | The table lacks columns that the design needs. The phase 3 screen uses `concepto` and `dia_ejecucion`. The table accepts `transferencia` but has no `cuenta_destino_id`, so each recurring transfer removes money from the source account only. *(ran)* | fixed |
-| R-021 | Important | `app/nuevo.tsx`, `src/services/catalogosService.ts:246` | The phase 3 UI has no way to create a tag, and the active seed creates none, so tags are unusable. `obtenerOCrear()` also crashes on the second use of a tag that contains an uppercase accented letter (`ÁREA`), because SQLite's `LOWER()` only handles ASCII. *(ran)* | pending |
+| R-021 | Important | `app/nuevo.tsx`, `src/services/catalogosService.ts:246` | The phase 3 UI has no way to create a tag, and the active seed creates none, so tags are unusable. `obtenerOCrear()` also crashes on the second use of a tag that contains an uppercase accented letter (`ÁREA`), because SQLite's `LOWER()` only handles ASCII. *(ran)* | fixed |
 | R-022 | Minor | `src/services/movimientosService.ts:400` | The search box promises note, place and category, but the service searches only the note. It treats `%` and `_` as wildcards, and `cafe` does not find `Café`. *(ran)* | fixed |
 | R-023 | Minor | `src/services/exportService.ts` | The CSV repeats the view's query with other column names (`categoria_padre`, `categoria_principal`). With `;` for Spanish Excel, amounts still use a decimal point. "Weekly" means the last 7 days here and since Monday in the screen. | fixed |
 | R-024 | Minor | `src/services/exportService.ts:102` | The exported `.db` keeps the WAL flag, so SQLite may need to create side files to read it; `VACUUM INTO` writes one self-contained file. Exports also stay in the app cache after sharing. To verify with Metabase. | fixed |
 | R-025 | Minor | `src/services/` | Nine lines use `any` for SQL parameters; `SQLite.SQLiteBindValue` fits. Several types duplicate `src/models` (`MovimientoDetalle`, `FrecuenciaRecurrente`). `actualizar()` and `cambiarEstado()` report success for an id that does not exist. | fixed |
 | R-026 | Important | repo | No test covers the services: the only test is the Expo template's. No CI runs `tsc` or tests, and `npm test` runs in watch mode, which never ends in CI. | fixed |
-| R-027 | Minor | `app/_layout.tsx` | Recurring rules run only on a cold start. If the app stays in the background past midnight, a due rule waits until the app restarts. | pending |
+| R-027 | Minor | `app/_layout.tsx` | Recurring rules run only on a cold start. If the app stays in the background past midnight, a due rule waits until the app restarts. | fixed |
 | R-028 | Minor | `src/services/movimientosService.ts:204` | `listar()` depends on `this`, so `const { listar } = movimientosService` throws. This matters if the screens keep importing loose functions. *(ran)* | fixed |
+| R-029 | Critical | `package.json` | The app does not bundle, so it cannot start: `@expo/metro-config` does not find `expo-asset`, and `expo-router` 4 needs `query-string`, which newer `@react-navigation/core` versions no longer install. *(ran `expo export`)* | fixed |
+| R-030 | Minor | `app/(tabs)/ajustes.tsx` | The opening balance uses the `decimal-pad` keyboard, which has no minus sign on iOS, so a credit card cannot start with a debt. | pending |
 
 R-001 hides deeper type errors: once an import fails, its uses go unchecked. Run `tsc` again after fixing it.
 

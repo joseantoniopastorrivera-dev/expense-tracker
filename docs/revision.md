@@ -2,9 +2,9 @@
 
 ## Current state
 
-- **Last session (2026-12-21):** reviewed `src/db/` and `src/services/` and added R-008 to R-028. Ran the real services against SQLite (Node's `node:sqlite` behind a mock of `expo-sqlite`), so a finding marked *(ran)* was reproduced. Nothing has run on a phone yet.
-- **Phase:** static audit. No code has been changed yet.
-- **Next step:** approve the findings and the [proposal](#proposal-reconcile-screens-and-services), then start with its step 1.
+- **Last session (2026-12-21):** the owner approved the [proposal](#proposal-reconcile-screens-and-services) with option A. Step 1 is done: Jest runs the real services against SQLite, and `it.failing` tests reproduce the open findings.
+- **Phase:** fixing the findings, one pull request per step.
+- **Next step:** step 2, the database. Nothing has run on a phone yet.
 
 ## Findings
 
@@ -37,7 +37,7 @@ Severity: critical / important / minor. Status: pending / fixed / discarded.
 | R-023 | Minor | `src/services/exportService.ts` | The CSV repeats the view's query with other column names (`categoria_padre`, `categoria_principal`). With `;` for Spanish Excel, amounts still use a decimal point. "Weekly" means the last 7 days here and since Monday in the screen. | pending |
 | R-024 | Minor | `src/services/exportService.ts:102` | The exported `.db` keeps the WAL flag, so SQLite may need to create side files to read it; `VACUUM INTO` writes one self-contained file. Exports also stay in the app cache after sharing. To verify with Metabase. | pending |
 | R-025 | Minor | `src/services/` | Nine lines use `any` for SQL parameters; `SQLite.SQLiteBindValue` fits. Several types duplicate `src/models` (`MovimientoDetalle`, `FrecuenciaRecurrente`). `actualizar()` and `cambiarEstado()` report success for an id that does not exist. | pending |
-| R-026 | Important | repo | No test covers the services: the only test is the Expo template's. No CI runs `tsc` or tests, and `npm test` runs in watch mode, which never ends in CI. | pending |
+| R-026 | Important | repo | No test covers the services: the only test is the Expo template's. No CI runs `tsc` or tests, and `npm test` runs in watch mode, which never ends in CI. | fixed |
 | R-027 | Minor | `app/_layout.tsx` | Recurring rules run only on a cold start. If the app stays in the background past midnight, a due rule waits until the app restarts. | pending |
 | R-028 | Minor | `src/services/movimientosService.ts:204` | `listar()` depends on `this`, so `const { listar } = movimientosService` throws. This matters if the screens keep importing loose functions. *(ran)* | pending |
 

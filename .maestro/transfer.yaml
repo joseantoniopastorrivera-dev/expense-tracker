@@ -1,0 +1,12 @@
+appId: ${APP_ID}
+---
+- runFlow: common/start.yaml
+- tapOn: Registrar
+- assertVisible: Nuevo movimiento
+- inputText: "50"
+- hideKeyboard
+- tapOn: Transferencia
+- tapOn: Guardar
+- assertVisible: Balance total disponible
+- tapOn: Historial
+- assertVisible: Cuenta Principal → Efectivo

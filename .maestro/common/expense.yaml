@@ -1,0 +1,13 @@
+# Saves an expense of ${AMOUNT} in the first account, with the status ${STATUS}.
+appId: ${APP_ID}
+---
+- tapOn: Registrar
+- assertVisible: Nuevo movimiento
+- inputText: ${AMOUNT}
+- hideKeyboard
+- tapOn: Alimentación
+- scrollUntilVisible:
+    element: ${STATUS}
+- tapOn: ${STATUS}
+- tapOn: Guardar
+- assertVisible: Balance total disponible

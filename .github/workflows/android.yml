@@ -1,0 +1,77 @@
+name: Android emulator
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [android-emulator-test]
+
+permissions:
+  contents: read
+
+env:
+  APP_ID: com.japr.expensetracker
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      # A change in the flows alone reuses the last build.
+      - uses: actions/cache@v6
+        id: apk
+        with:
+          path: app-release.apk
+          key: apk-${{ hashFiles('app/**', 'src/**', 'assets/**', 'app.json', 'package-lock.json') }}
+
+      - uses: actions/setup-node@v7
+        if: steps.apk.outputs.cache-hit != 'true'
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # The app runs without Metro, so the test needs no development server.
+      - name: Build the app
+        if: steps.apk.outputs.cache-hit != 'true'
+        run: |
+          npm ci
+          npx expo prebuild --platform android --no-install
+          cd android
+          ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ..
+
+      - name: Install Maestro
+        env:
+          MAESTRO_VERSION: 2.14.0
+        run: |
+          curl -fsSL https://get.maestro.mobile.dev | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the flows
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -change-locale es-ES
+          script: bash .maestro/run.sh
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: results
+          path: results

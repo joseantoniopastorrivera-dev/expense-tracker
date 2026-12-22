@@ -1,0 +1,17 @@
+# R-030: the keyboard of the opening balance offers a minus sign.
+appId: ${APP_ID}
+---
+- runFlow: common/start.yaml
+- tapOn: Ajustes
+- tapOn: Nombre .ej. Banco, Efectivo.
+- inputText: Tarjeta
+- tapOn: Saldo ini.
+- waitForAnimationToEnd
+- takeScreenshot: negative-balance-keyboard
+- inputText: "-300"
+- tapOn:
+    rightOf: "-300"
+- assertVisible: Cuentas .4.
+- hideKeyboard
+- tapOn: Inicio
+- assertVisible: "-300,00 €"

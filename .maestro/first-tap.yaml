@@ -1,0 +1,26 @@
+# R-008, R-033: types a decimal comma and selects an account with the keyboard open.
+appId: ${APP_ID}
+---
+- runFlow: common/start.yaml
+- tapOn: Registrar
+- assertVisible: Nuevo movimiento
+- waitForAnimationToEnd
+- takeScreenshot: first-tap-keyboard
+- inputText: "12,50"
+- tapOn:
+    text: Efectivo
+    retryTapIfNoChange: false
+- takeScreenshot: first-tap-account
+- tapOn: Alimentación
+- tapOn: Guardar
+- assertVisible: Balance total disponible
+- tapOn: Historial
+- assertVisible: 1 registro
+- assertVisible: "-12,50 €"
+- assertVisible: Efectivo
+# The data survives a restart.
+- launchApp
+- extendedWaitUntil:
+    visible: Balance total disponible
+    timeout: 60000
+- assertVisible: "-12,50 €"

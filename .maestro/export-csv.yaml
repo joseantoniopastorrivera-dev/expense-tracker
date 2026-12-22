@@ -1,0 +1,14 @@
+# R-024: creates the .csv file and opens the share sheet. run.sh then checks the file.
+appId: ${APP_ID}
+---
+- runFlow: common/start.yaml
+- runFlow:
+    file: common/expense.yaml
+    env:
+      AMOUNT: "12,50"
+      STATUS: Pagado / Liquidado
+- tapOn: Ajustes
+- tapOn: Histórico
+- waitForAnimationToEnd
+- assertNotVisible: Error al exportar.*
+- takeScreenshot: export-csv-share

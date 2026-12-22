@@ -9,9 +9,9 @@ appId: ${APP_ID}
 - waitForAnimationToEnd
 - takeScreenshot: negative-balance-keyboard
 - inputText: "-300"
+# The add button has no label, so tap its place on the Pixel 6 screen.
 - tapOn:
-    rightOf: "-300"
-    below: Cuentas .3.
+    point: 86%,52%
 - assertVisible: Cuentas .4.
 - hideKeyboard
 - tapOn: Inicio

@@ -1,6 +1,6 @@
 # Architecture
 
-This is the design agreed in the Gemini chats (`docs/gemini/`). The code may not follow it yet: `docs/revision.md` tracks every gap.
+This is the design agreed in the Gemini chats (`docs/gemini/`). `docs/revision.md` logs the gaps found between the code and this design, and marks every one as fixed.
 
 ## Stack
 

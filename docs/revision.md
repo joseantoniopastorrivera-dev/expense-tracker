@@ -84,7 +84,7 @@ Renaming the imports still leaves these differences to resolve, and TypeScript m
 
 ### Steps
 
-The app has never compiled, so no phone holds data yet and changing the schema now needs no migration.
+When this proposal was written, the app had never compiled, so no phone held data and changing the schema needed no migration.
 
 1. **Tests and CI:** Jest tests for balances, dates, amounts and export that reproduce the findings, plus a workflow that runs `tsc` and the tests (R-026).
 2. **Database:** integer cents, `CHECK` constraints for transfers, new `recurrentes` columns, schema version, one seed, corrected view (R-003, R-004, R-009, R-015, R-018, R-020).

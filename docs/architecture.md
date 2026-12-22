@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes the design agreed in the Gemini chats (`docs/gemini/`). The code may not follow it yet: `docs/revision.md` tracks every gap.
+This is the design agreed in the Gemini chats (`docs/gemini/`). `docs/revision.md` logs the gaps found between the code and this design, and marks every one as fixed.
 
 ## Stack
 
@@ -38,7 +38,7 @@ docs/
 
 ## SQLite schema
 
-Defined in `src/db/schema.ts`. Tables store amounts as integer euro cents; the `*_metabase` views convert them to euros. `PRAGMA user_version` holds the schema version, and the app refuses a database whose version it does not know.
+`src/db/schema.ts` defines the schema. Tables store amounts as integer euro cents; the `*_metabase` views convert them to euros. `PRAGMA user_version` holds the schema version, and the app refuses a database whose version it does not know.
 
 | Table | Columns |
 | :--- | :--- |
@@ -58,7 +58,7 @@ Defined in `src/db/schema.ts`. Tables store amounts as integer euro cents; the `
 
 - **Balance per account:** `saldo_inicial` + paid income − paid expenses + paid incoming transfers − paid outgoing transfers. A `pendiente` transaction leaves the real balance unchanged until it is marked `pagado`.
 - **Total balance:** adds every active account, plus the deactivated ones that still hold money.
-- **Income and expense totals:** count paid transactions only and give the pending ones apart.
+- **Income and expense totals:** count paid transactions only and report the pending ones separately.
 - **Writes:** `enCola()` in `src/db/database.ts` runs them one at a time, because `expo-sqlite` shares one connection between overlapping transactions.
 - **Deletions:** the services refuse to delete an account or a category in use.
 - **Recurring rules:** on app start and on return to the foreground, every active rule with `proxima_fecha` on or before today creates its transactions, and `proxima_fecha` moves to the next date. After a short month, monthly and yearly rules return to `dia_ejecucion`. A resumed rule skips the dates it missed while paused.

@@ -12,7 +12,7 @@
 
 Two people use the app, one phone each. It needs no account, server or connection: SQLite stores the data on the phone, and a `.db` or `.csv` export takes it to a PC.
 
-The project is also an experiment. Gemini wrote all the initial code across separate chats, and that code went into the repository untouched. From there, an audit logged each problem, and small pull requests fixed them with tests. [The review](#the-review) tells that story.
+The project is also an experiment. Gemini wrote all the initial code across separate chats, and that code went into the repository untouched. An audit then logged the problems, and small pull requests fixed them with tests (see [The review](#the-review)).
 
 **Status:** in development. CI type-checks, tests and bundles the app on every pull request; the check on real phones is in progress.
 
@@ -55,7 +55,7 @@ flowchart LR
   E --> M["Metabase<br>on a PC"]
 ```
 
-- **Money in integer cents:** sums stay exact, with no floating-point drift.
+- **Money in integer cents:** sums avoid floating-point drift.
 - **Two layers of validation:** the services explain the error to the user, and `CHECK` constraints protect the database.
 - **One write at a time:** a queue stops overlapping transactions from cancelling each other.
 - **Views for analysis:** Metabase reads transactions already joined with their accounts, categories, places and tags.
@@ -87,7 +87,7 @@ npx expo export --platform android --platform ios
 
 ## The review
 
-Each Gemini chat wrote one layer without seeing the others, so the first version neither compiled nor started. These are some of the problems that the audit found and fixed:
+Each Gemini chat wrote one layer without seeing the others, so the first version neither compiled nor started. Some of the problems the audit found, all fixed since:
 
 | Problem | Before | After |
 | --- | --- | --- |

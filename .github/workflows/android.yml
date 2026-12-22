@@ -50,6 +50,16 @@ jobs:
           path: app-release.apk
           key: ${{ steps.apk.outputs.cache-primary-key }}
 
+      # While the APK_URL secret exists, test that build instead. The repository
+      # is public, so the address stays out of the code and the logs.
+      - name: Use the build from APK_URL
+        env:
+          APK_URL: ${{ secrets.APK_URL }}
+        run: |
+          [ -z "$APK_URL" ] || curl -fsSL --retry 3 -o app-release.apk "$APK_URL"
+          ls -l app-release.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/aapt2" dump badging app-release.apk | grep -E "^package|native-code"
+
       - name: Install Maestro
         env:
           MAESTRO_VERSION: 2.14.0

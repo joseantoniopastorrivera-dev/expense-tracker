@@ -19,5 +19,10 @@ appId: ${APP_ID}
 - tapOn: (?i)ok
 - tapOn: Alimentación
 - doubleTapOn: Añadir mensual
+- waitForAnimationToEnd
+# If the first tap has already saved the rule, the second one finds the form empty.
+- tapOn:
+    text: (?i)ok
+    optional: true
 - assertVisible: Recurrentes .1.
 - assertVisible: Gimnasio

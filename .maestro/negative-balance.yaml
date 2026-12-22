@@ -11,6 +11,7 @@ appId: ${APP_ID}
 - inputText: "-300"
 - tapOn:
     rightOf: "-300"
+    below: Cuentas .3.
 - assertVisible: Cuentas .4.
 - hideKeyboard
 - tapOn: Inicio

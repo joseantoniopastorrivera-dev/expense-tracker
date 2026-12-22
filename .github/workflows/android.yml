@@ -80,3 +80,4 @@ jobs:
         with:
           name: results
           path: results
+          include-hidden-files: true # Maestro keeps its screenshots in .maestro

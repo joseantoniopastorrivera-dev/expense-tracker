@@ -2,7 +2,7 @@
 
 ## Current state
 
-- **Last session (2026-12-22):** the app ran on Android for the first time, on an API 34 emulator in GitHub Actions. Seven Maestro flows pass on the APK that EAS built (version 0.1.0, `versionCode` 1), and the exported `.db` and `.csv` hold the right data. The run added R-040 and R-041, both minor and pending.
+- **Last session (2026-12-22):** the app ran on Android for the first time, on an API 34 emulator in GitHub Actions. Seven Maestro flows pass on the APK that EAS built (version 0.1.0, `versionCode` 1), and the exported `.db` and `.csv` hold the right data. The run added R-041 and R-042, both minor and pending.
 - **Phase:** ready for a first run on a real phone.
 - **Next step:** install the APK on a phone, open the exported `.db` in Metabase and test on iOS. Then plan the rename to English.
 
@@ -51,9 +51,9 @@ Severity: critical / important / minor. Status: pending / fixed / discarded.
 | R-037 | Minor | `app/(tabs)/historial.tsx:111` | The pending banner filters the history only once: after the user clears the filter, the route parameter keeps its value and the effect does not run again. | fixed |
 | R-038 | Minor | `app/(tabs)/historial.tsx:144` | Every keystroke starts a load and any response overwrites the list, so a slow earlier search can replace the results of the latest one. | fixed |
 | R-039 | Minor | `app/(tabs)/historial.tsx:241` | Deleting a transaction has no `try/catch`, so a failure shows no message. | fixed |
-| R-040 | Minor | `app/(tabs)/ajustes.tsx` | A double tap on "Añadir mensual" saves the rule once, but the second tap finds the form empty and shows "Datos incompletos", as if the rule had failed. *(ran)* | pending |
-| R-041 | Minor | `app/(tabs)/ajustes.tsx:441,532,598` | The three add buttons show only an icon and have no `accessibilityLabel`, so a screen reader cannot name them. | pending |
 | R-040 | Minor | `package.json`, `app.json` | Both files declare version 1.0.0, the Expo template's default, although the app has no release and no run on a phone. Two copies can also drift apart. Keep 0.1.0 in `package.json` only; Expo reads it from there. | fixed |
+| R-041 | Minor | `app/(tabs)/ajustes.tsx` | A double tap on "Añadir mensual" saves the rule once, but the second tap finds the form empty and shows "Datos incompletos", as if the rule had failed. *(ran)* | pending |
+| R-042 | Minor | `app/(tabs)/ajustes.tsx:441,532,598` | The three add buttons show only an icon and have no `accessibilityLabel`, so a screen reader cannot name them. | pending |
 
 R-001 hides deeper type errors: once an import fails, its uses go unchecked. Run `tsc` again after fixing it.
 

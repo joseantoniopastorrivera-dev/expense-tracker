@@ -210,6 +210,8 @@ export default function AjustesScreen() {
 
   const handleAddRecurrente = async () => {
     const concepto = recConcepto.trim();
+    // Empty form: a second tap lands here once the first has saved the rule
+    if (!concepto && !recImporte.trim()) return;
     const importe = parseImporte(recImporte);
     const dia = Number(recDia);
 

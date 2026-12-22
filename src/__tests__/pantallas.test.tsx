@@ -371,6 +371,19 @@ describe('settings', () => {
     expect(await recurrentesService.listar()).toHaveLength(1);
   });
 
+  it('R-041: a second tap after the rule is saved shows no error', async () => {
+    await abrir(<AjustesScreen />);
+    await pulsar('Recurrentes (0)');
+    await pulsar('Alimentación');
+    await escribirEn('Concepto (ej. Gimnasio, Nómina)', 'Gimnasio');
+    await escribirEn('Importe €', '30');
+    await pulsar('Añadir mensual');
+    await pulsar('Añadir mensual');
+
+    expect(await recurrentesService.listar()).toHaveLength(1);
+    expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['Cuentas (3)', 'Añadir cuenta'],
     ['Categorías (24)', 'Añadir categoría'],

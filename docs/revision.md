@@ -2,9 +2,9 @@
 
 ## Current state
 
-- **Last session (2026-12-22):** the app ran on Android for the first time, on an API 34 emulator in GitHub Actions. Seven Maestro flows pass on the APK that EAS built (version 0.1.0, `versionCode` 1), and the exported `.db` and `.csv` hold the right data. The run added R-041 and R-042, both minor and pending.
-- **Phase:** ready for a first run on a real phone.
-- **Next step:** install the APK on a phone, open the exported `.db` in Metabase and test on iOS. Then plan the rename to English.
+- **Last session (2026-12-22):** EAS Build compiled the first APK (version 0.1.0, `versionCode` 1, `preview` profile, commit `a9951de`), and it ran on an API 34 emulator in GitHub Actions. Its seven Maestro flows pass, and the exported `.db` and `.csv` hold the right data. The run added R-041 and R-042, both minor and pending. No phone has run the app yet.
+- **Phase:** ready for a first run on a phone.
+- **Next step:** install the APK on an Android phone and check keyboards, safe areas, sharing and the exported `.db` in Metabase. Then repeat the check on iOS and plan the rename to English.
 
 ## Findings
 

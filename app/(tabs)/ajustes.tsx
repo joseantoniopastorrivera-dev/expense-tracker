@@ -437,7 +437,12 @@ export default function AjustesScreen() {
                     value={nuevaCuentaSaldo}
                     onChangeText={setNuevaCuentaSaldo}
                   />
-                  <Pressable style={styles.addBtn} onPress={handleAddCuenta}>
+                  <Pressable
+                    style={styles.addBtn}
+                    onPress={handleAddCuenta}
+                    accessibilityRole="button"
+                    accessibilityLabel="Añadir cuenta"
+                  >
                     <Ionicons name="add" size={22} color={Colors.white} />
                   </Pressable>
                 </View>

@@ -38,6 +38,12 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "570e7abb-c54b-45c1-a85b-d590da19b92d"
+      }
+    },
+    "owner": "japastorrivera-dev"
   }
 }

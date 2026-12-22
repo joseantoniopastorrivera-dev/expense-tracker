@@ -2,9 +2,9 @@
 
 ## Current state
 
-- **Last session (2026-12-21):** a second code review of `app/` and `src/` added R-031 to R-039, and three pull requests fixed those nine and R-030. Each of the ten has a test that failed before its fix. Every finding is now fixed.
+- **Last session (2026-12-22):** EAS Build compiled the first APK: version 0.1.0, `versionCode` 1, `preview` profile, commit `a9951de`. No phone has run it yet. Every finding (R-001 to R-040) is fixed.
 - **Phase:** ready for a first run on a phone.
-- **Next step:** run the app on Android and iOS and check keyboards, taps with the keyboard open, the pending banner, safe areas, sharing and the exported `.db` in Metabase. Then plan the rename to English.
+- **Next step:** install the APK on an Android phone and check keyboards, taps with the keyboard open, the pending banner, safe areas, sharing and the exported `.db` in Metabase. Then repeat the check on iOS and plan the rename to English.
 
 ## Findings
 

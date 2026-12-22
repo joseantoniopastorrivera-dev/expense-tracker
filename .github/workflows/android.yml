@@ -2,8 +2,6 @@ name: Android emulator
 
 on:
   workflow_dispatch:
-  push:
-    branches: [android-emulator-test]
 
 permissions:
   contents: read

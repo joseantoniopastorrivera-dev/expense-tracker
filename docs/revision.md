@@ -2,7 +2,7 @@
 
 ## Current state
 
-- **Last session (2026-12-21):** a second code review of `app/` and `src/` added R-031 to R-039, and three pull requests fixed them and R-030. Every finding is now fixed. Each of the ten has a test that failed before its fix.
+- **Last session (2026-12-21):** a second code review of `app/` and `src/` added R-031 to R-039, and three pull requests fixed those nine and R-030. Each of the ten has a test that failed before its fix. Every finding is now fixed.
 - **Phase:** ready for a first run on a phone.
 - **Next step:** run the app on Android and iOS and check keyboards, taps with the keyboard open, the pending banner, safe areas, sharing and the exported `.db` in Metabase. Then plan the rename to English.
 
@@ -42,11 +42,11 @@ Severity: critical / important / minor. Status: pending / fixed / discarded.
 | R-028 | Minor | `src/services/movimientosService.ts:204` | `listar()` depends on `this`, so `const { listar } = movimientosService` throws. This matters if the screens keep importing loose functions. *(ran)* | fixed |
 | R-029 | Critical | `package.json` | The app does not bundle, so it cannot start: `@expo/metro-config` does not find `expo-asset`, and `expo-router` 4 needs `query-string`, which newer `@react-navigation/core` versions no longer install. *(ran `expo export`)* | fixed |
 | R-030 | Minor | `app/(tabs)/ajustes.tsx` | The opening balance uses the `decimal-pad` keyboard, which has no minus sign on iOS, so a credit card cannot start with a debt. | fixed |
-| R-031 | Important | `app/(tabs)/historial.tsx:222` | The long-press menu passes four buttons to `Alert.alert`. React Native on Android shows only the first three and makes the dialog non-cancelable by default, so the menu of a `pendiente` transaction drops "Cancelar" and closes only by choosing an action. | fixed |
+| R-031 | Important | `app/(tabs)/historial.tsx:222` | The long-press menu passes four buttons to `Alert.alert`. React Native on Android shows only the first three and makes the dialog non-cancelable by default, so the menu of a `pendiente` transaction drops "Cancelar" and closes only when the user chooses an action. | fixed |
 | R-032 | Important | `app/(tabs)/ajustes.tsx:88` | Reloading keeps `recCuentaId` even when its account is inactive or deleted, and `recCategoriaId` even when its category is deleted. A new recurring rule can charge an inactive account, or fail with a generic error. | fixed |
 | R-033 | Important | `app/nuevo.tsx:346,381`, `app/(tabs)/ajustes.tsx:365` | These horizontal `ScrollView`s lack `keyboardShouldPersistTaps`. With the keyboard open, the first tap on an account only closes the keyboard, so the transaction can go to the wrong account. | fixed |
 | R-034 | Important | `app/(tabs)/ajustes.tsx:165,214` | Nothing blocks a second tap while a category or recurring rule saves, so a double tap creates it twice, and a duplicate rule charges twice every month. | fixed |
-| R-035 | Important | `app/nuevo.tsx:212` | Settings creates recurring rules without a category, but the form requires one, so their transactions cannot be edited without choosing a category. | fixed |
+| R-035 | Important | `app/nuevo.tsx:212` | Settings creates recurring rules without a category, but the form requires one, so the user cannot edit their transactions without choosing one. | fixed |
 | R-036 | Important | `app/(tabs)/index.tsx:66`, `historial.tsx:147`, `ajustes.tsx:90` | A failed load only reaches the console. On the first load, the home screen then shows a balance of 0,00 € and no accounts. | fixed |
 | R-037 | Minor | `app/(tabs)/historial.tsx:111` | The pending banner filters the history only once: after the user clears the filter, the route parameter keeps its value and the effect does not run again. | fixed |
 | R-038 | Minor | `app/(tabs)/historial.tsx:144` | Every keystroke starts a load and any response overwrites the list, so a slow earlier search can replace the results of the latest one. | fixed |
@@ -73,9 +73,9 @@ The phase 2 screens (`docs/gemini/variants/phase-2/`) type-check with today's se
 | B. Add the functions that phase 3 expects on top of the services | Leaves the screens untouched | Two names for each operation, and hidden mismatches |
 | C. Go back to the phase 2 screens | Compiles today; can create tags and deactivate accounts | Discards the latest design; every finding in the services remains |
 
-Renaming the imports is not enough. These differences need care, and TypeScript misses some of them:
+Renaming the imports still leaves these differences to resolve, and TypeScript misses some of them:
 
-- **Tags:** the form sends `etiquetas_ids`, the service reads `etiquetaIds`. On edit, tag changes would be lost with no error.
+- **Tags:** the form sends `etiquetas_ids`, the service reads `etiquetaIds`. Editing a transaction would lose its tag changes with no error.
 - **Filters:** History sends `mes`, `cuenta_id` and `texto`; the service expects `fechaDesde`/`fechaHasta`, `cuentaId` and `busquedaNota`.
 - **Balances:** Home reads `id` and `saldo`; the service returns `cuenta_id` and `saldo_actual`.
 - **New place:** the screen expects the created object; the service returns its id.
@@ -84,7 +84,7 @@ Renaming the imports is not enough. These differences need care, and TypeScript 
 
 ### Steps
 
-No phone holds data yet, because the app has never compiled. Changing the schema now needs no migration.
+The app has never compiled, so no phone holds data yet and changing the schema now needs no migration.
 
 1. **Tests and CI:** Jest tests for balances, dates, amounts and export that reproduce the findings, plus a workflow that runs `tsc` and the tests (R-026).
 2. **Database:** integer cents, `CHECK` constraints for transfers, new `recurrentes` columns, schema version, one seed, corrected view (R-003, R-004, R-009, R-015, R-018, R-020).

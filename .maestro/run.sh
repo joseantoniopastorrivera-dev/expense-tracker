@@ -10,6 +10,10 @@ mkdir -p results && cd results || exit 1
 failed=()
 
 adb root && adb wait-for-device
+# In Spanish, as on the owner's phone: the numeric keyboard follows the language.
+adb shell "setprop persist.sys.locale es-ES; setprop sys.boot_completed 0; stop; start"
+timeout 180 adb shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done' || exit 1
+adb shell getprop persist.sys.locale
 adb install -r ../app-release.apk || exit 1
 adb logcat -c
 

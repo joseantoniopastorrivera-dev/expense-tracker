@@ -18,8 +18,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # A change in the flows alone reuses the last build.
-      - uses: actions/cache@v6
+      # A change in the flows alone reuses the last build, even after a failed test.
+      - uses: actions/cache/restore@v6
         id: apk
         with:
           path: app-release.apk
@@ -44,6 +44,11 @@ jobs:
           cd android
           ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
           cp app/build/outputs/apk/release/app-release.apk ..
+      - uses: actions/cache/save@v6
+        if: steps.apk.outputs.cache-hit != 'true'
+        with:
+          path: app-release.apk
+          key: ${{ steps.apk.outputs.cache-primary-key }}
 
       - name: Install Maestro
         env:
@@ -67,7 +72,7 @@ jobs:
           profile: pixel_6
           cores: 4
           ram-size: 4096M
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -change-locale es-ES
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash .maestro/run.sh
 
       - uses: actions/upload-artifact@v7

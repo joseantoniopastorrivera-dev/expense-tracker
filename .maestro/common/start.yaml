@@ -1,0 +1,7 @@
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: Balance total disponible
+    timeout: 60000

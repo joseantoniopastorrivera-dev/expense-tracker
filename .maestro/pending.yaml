@@ -1,0 +1,33 @@
+# R-031, R-037: the pending banner filters every time and the menu can be cancelled.
+appId: ${APP_ID}
+---
+- runFlow: common/start.yaml
+- runFlow:
+    file: common/expense.yaml
+    env:
+      AMOUNT: "20"
+      STATUS: Pendiente
+- scrollUntilVisible:
+    element: Tienes 1 movimiento.*
+- tapOn: Tienes 1 movimiento.*
+- assertVisible: "Estado: pendiente ×"
+- tapOn: Limpiar
+- assertNotVisible: "Estado: pendiente ×"
+- tapOn: Inicio
+- scrollUntilVisible:
+    element: Tienes 1 movimiento.*
+- tapOn: Tienes 1 movimiento.*
+- assertVisible: "Estado: pendiente ×"
+- longPressOn: Alimentación
+- assertVisible: (?i)marcar como pagado
+- assertVisible: (?i)eliminar
+- takeScreenshot: pending-menu
+- tapOn: (?i)cancelar
+- assertNotVisible: (?i)marcar como pagado
+- longPressOn: Alimentación
+- assertVisible: (?i)marcar como pagado
+- back
+- assertNotVisible: (?i)marcar como pagado
+- longPressOn: Alimentación
+- tapOn: (?i)marcar como pagado
+- assertVisible: Sin resultados

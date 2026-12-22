@@ -1,0 +1,28 @@
+# R-034, R-035: a recurring rule needs a category, and a double tap creates it once.
+appId: ${APP_ID}
+---
+- runFlow: common/start.yaml
+- tapOn: Ajustes
+- swipe:
+    from: Lugares.*
+    direction: LEFT
+- tapOn: Recurrentes .0.
+- tapOn: Concepto .*
+- inputText: Gimnasio
+- tapOn: Importe €
+- inputText: "30"
+- hideKeyboard
+- scrollUntilVisible:
+    element: Añadir mensual
+- tapOn: Añadir mensual
+- assertVisible: Datos incompletos
+- tapOn: (?i)ok
+- tapOn: Alimentación
+- doubleTapOn: Añadir mensual
+- waitForAnimationToEnd
+# If the first tap has already saved the rule, the second one finds the form empty.
+- tapOn:
+    text: (?i)ok
+    optional: true
+- assertVisible: Recurrentes .1.
+- assertVisible: Gimnasio

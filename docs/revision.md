@@ -2,7 +2,7 @@
 
 ## Current state
 
-- **Last session (2026-12-22):** EAS Build compiled the first APK (version 0.1.0, `versionCode` 1, `preview` profile, commit `a9951de`), and it ran on an API 34 emulator in GitHub Actions. Its seven Maestro flows pass, and the exported `.db` and `.csv` hold the right data. The run added R-041 and R-042, both minor and pending. No phone has run the app yet.
+- **Last session (2026-12-22):** EAS Build compiled the first APK (version 0.1.0, `versionCode` 1, `preview` profile, commit `a9951de`), and it ran on an API 34 emulator in GitHub Actions. Its seven Maestro flows pass, and the exported `.db` and `.csv` hold the right data. The run added R-041 and R-042, both minor. R-042 is fixed. No phone has run the app yet.
 - **Phase:** ready for a first run on a phone.
 - **Next step:** install the APK on an Android phone and check keyboards, safe areas, sharing and the exported `.db` in Metabase. Then repeat the check on iOS and plan the rename to English.
 
@@ -53,7 +53,7 @@ Severity: critical / important / minor. Status: pending / fixed / discarded.
 | R-039 | Minor | `app/(tabs)/historial.tsx:241` | Deleting a transaction has no `try/catch`, so a failure shows no message. | fixed |
 | R-040 | Minor | `package.json`, `app.json` | Both files declare version 1.0.0, the Expo template's default, although the app has no release and no run on a phone. Two copies can also drift apart. Keep 0.1.0 in `package.json` only; Expo reads it from there. | fixed |
 | R-041 | Minor | `app/(tabs)/ajustes.tsx` | A double tap on "Añadir mensual" saves the rule once, but the second tap finds the form empty and shows "Datos incompletos", as if the rule had failed. *(ran)* | pending |
-| R-042 | Minor | `app/(tabs)/ajustes.tsx:441,532,598` | The three add buttons show only an icon and have no `accessibilityLabel`, so a screen reader cannot name them. | pending |
+| R-042 | Minor | `app/(tabs)/ajustes.tsx:441,532,598` | The three add buttons show only an icon and have no `accessibilityLabel`, so a screen reader cannot name them. | fixed |
 
 R-001 hides deeper type errors: once an import fails, its uses go unchecked. Run `tsc` again after fixing it.
 

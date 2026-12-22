@@ -371,6 +371,18 @@ describe('settings', () => {
     expect(await recurrentesService.listar()).toHaveLength(1);
   });
 
+  it.each([
+    ['Cuentas (3)', 'Añadir cuenta'],
+    ['Categorías (24)', 'Añadir categoría'],
+    ['Lugares (0)', 'Añadir lugar'],
+  ])('R-042: the add button of %s has the label "%s"', async (seccion, etiqueta) => {
+    await abrir(<AjustesScreen />);
+    await pulsar(seccion);
+
+    const botones = pantalla.root.findAllByType(Pressable);
+    expect(botones.some((b) => b.props.accessibilityLabel === etiqueta)).toBe(true);
+  });
+
   it('R-032: moves the rule form to an active account when its account is deactivated', async () => {
     const [principal, siguiente] = await cuentasService.listar();
     await abrir(<AjustesScreen />);

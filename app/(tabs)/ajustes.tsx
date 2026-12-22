@@ -437,7 +437,11 @@ export default function AjustesScreen() {
                     value={nuevaCuentaSaldo}
                     onChangeText={setNuevaCuentaSaldo}
                   />
-                  <Pressable style={styles.addBtn} onPress={handleAddCuenta}>
+                  <Pressable
+                    style={styles.addBtn}
+                    onPress={handleAddCuenta}
+                    accessibilityLabel="Añadir cuenta"
+                  >
                     <Ionicons name="add" size={22} color={Colors.white} />
                   </Pressable>
                 </View>
@@ -528,7 +532,11 @@ export default function AjustesScreen() {
                     value={nuevaCatNombre}
                     onChangeText={setNuevaCatNombre}
                   />
-                  <Pressable style={styles.addBtn} onPress={handleAddCategoria}>
+                  <Pressable
+                    style={styles.addBtn}
+                    onPress={handleAddCategoria}
+                    accessibilityLabel="Añadir categoría"
+                  >
                     <Ionicons name="add" size={22} color={Colors.white} />
                   </Pressable>
                 </View>
@@ -594,7 +602,11 @@ export default function AjustesScreen() {
                       color={nuevoLugarFav ? Colors.warning : Colors.textMuted}
                     />
                   </Pressable>
-                  <Pressable style={styles.addBtn} onPress={handleAddLugar}>
+                  <Pressable
+                    style={styles.addBtn}
+                    onPress={handleAddLugar}
+                    accessibilityLabel="Añadir lugar"
+                  >
                     <Ionicons name="add" size={22} color={Colors.white} />
                   </Pressable>
                 </View>

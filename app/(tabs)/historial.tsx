@@ -330,7 +330,12 @@ export default function HistorialScreen() {
               onChangeText={setBusqueda}
             />
             {busqueda.length > 0 && (
-              <Pressable onPress={() => setBusqueda('')} hitSlop={8}>
+              <Pressable
+                onPress={() => setBusqueda('')}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Borrar búsqueda"
+              >
                 <Ionicons
                   name="close-circle"
                   size={17}

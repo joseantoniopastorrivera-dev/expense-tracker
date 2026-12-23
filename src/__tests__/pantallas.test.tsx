@@ -85,6 +85,16 @@ async function pulsar(texto: string, veces = 1) {
   await esperar();
 }
 
+// Presses a button that shows only an icon, found by the name that a screen reader reads.
+async function pulsarIcono(etiqueta: string) {
+  const boton = pantalla.root
+    .findAllByType(Pressable)
+    .find((p) => p.props.accessibilityLabel === etiqueta);
+  if (boton?.props.accessibilityRole !== 'button') throw new Error(`No button named "${etiqueta}"`);
+  await act(async () => boton.props.onPress({ stopPropagation: () => undefined }));
+  await esperar();
+}
+
 const campo = (placeholder: string) =>
   pantalla.root.findAll((nodo) => nodo.props.placeholder === placeholder)[0];
 
@@ -197,6 +207,21 @@ describe('new transaction', () => {
 
     expect((await movimientosService.listar())[0].etiquetas).toMatchObject([{ nombre: 'Viaje' }]);
   });
+
+  it('R-047: the place selector names the icons that close it and clear the place', async () => {
+    await lugaresService.crear({ nombre: 'Bar', categoria_id: null, es_favorito: 0, notas: null });
+    await abrir(<NuevoMovimientoScreen />);
+    await pulsar('Sin lugar (opcional)');
+    expect(textos()).toContain('Lugar o sitio habitual');
+    await pulsarIcono('Cerrar');
+    expect(textos()).not.toContain('Lugar o sitio habitual');
+
+    await pulsar('Sin lugar (opcional)');
+    await pulsar('Bar');
+    expect(textos()).not.toContain('Sin lugar (opcional)');
+    await pulsarIcono('Quitar lugar');
+    expect(textos()).toContain('Sin lugar (opcional)');
+  });
 });
 
 it('R-013, R-019: home shows balances in euros and the pending count', async () => {
@@ -283,6 +308,14 @@ describe('taps with the keyboard open', () => {
 });
 
 describe('history', () => {
+  it('R-047: names the icon that clears the search', async () => {
+    await abrir(<HistorialScreen />);
+    await escribirEn('Buscar nota, lugar, categoría...', 'bar');
+    await pulsarIcono('Borrar búsqueda');
+
+    expect(campo('Buscar nota, lugar, categoría...').props.value).toBe('');
+  });
+
   it('R-031: the menu fits the three buttons of an Android alert', async () => {
     await movimientosService.crear({ ...gasto, estado: 'pendiente' });
     await abrir(<HistorialScreen />);

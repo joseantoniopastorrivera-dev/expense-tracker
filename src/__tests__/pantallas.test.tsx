@@ -434,6 +434,30 @@ describe('settings', () => {
     expect(Alert.alert).toHaveBeenCalled();
   });
 
+  it.each([
+    ['Cuentas (3)', 'Efectivo'],
+    ['Categorías (24)', 'Alimentación'],
+    ['Recurrentes (1)', 'Gimnasio'],
+  ])('R-045: the delete button in %s names %s', async (seccion, nombre) => {
+    await recurrentesService.crear({
+      ...gasto,
+      concepto: 'Gimnasio',
+      frecuencia: 'mensual',
+      dia_ejecucion: 1,
+      proxima_fecha: hoyISO(),
+      activa: 1,
+    });
+    await abrir(<AjustesScreen />);
+    await pulsar(seccion);
+    const papelera = pantalla.root
+      .findAllByType(Pressable)
+      .find((b) => b.props.accessibilityLabel === `Eliminar ${nombre}`)?.props;
+    expect(papelera?.accessibilityRole).toBe('button');
+
+    await act(async () => papelera?.onPress());
+    expect(jest.mocked(Alert.alert).mock.lastCall?.[0]).toBe(`Eliminar ${nombre}`);
+  });
+
   it('R-032: moves the rule form to an active account when its account is deactivated', async () => {
     const [principal, siguiente] = await cuentasService.listar();
     await abrir(<AjustesScreen />);

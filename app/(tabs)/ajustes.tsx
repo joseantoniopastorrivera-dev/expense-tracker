@@ -484,6 +484,8 @@ export default function AjustesScreen() {
                           )
                         }
                         hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Eliminar ${c.nombre}`}
                       >
                         <Ionicons
                           name="trash-outline"
@@ -570,6 +572,8 @@ export default function AjustesScreen() {
                         )
                       }
                       hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Eliminar ${cat.nombre}`}
                     >
                       <Ionicons
                         name="trash-outline"
@@ -826,6 +830,8 @@ export default function AjustesScreen() {
                             )
                           }
                           hitSlop={8}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Eliminar ${rec.concepto}`}
                         >
                           <Ionicons
                             name="trash-outline"

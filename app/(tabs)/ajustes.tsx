@@ -599,6 +599,9 @@ export default function AjustesScreen() {
                       nuevoLugarFav && styles.favToggleBtnActive,
                     ]}
                     onPress={() => setNuevoLugarFav((prev) => !prev)}
+                    accessibilityRole="switch"
+                    accessibilityLabel="Sitio favorito"
+                    accessibilityState={{ checked: nuevoLugarFav }}
                   >
                     <Ionicons
                       name={nuevoLugarFav ? 'star' : 'star-outline'}

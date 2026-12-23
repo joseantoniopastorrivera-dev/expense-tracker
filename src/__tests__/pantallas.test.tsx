@@ -458,6 +458,28 @@ describe('settings', () => {
     expect(jest.mocked(Alert.alert).mock.lastCall?.[0]).toBe(`Eliminar ${nombre}`);
   });
 
+  it('R-046: the switch of a recurring rule names it', async () => {
+    await recurrentesService.crear({
+      ...gasto,
+      concepto: 'Gimnasio',
+      frecuencia: 'mensual',
+      dia_ejecucion: 1,
+      proxima_fecha: hoyISO(),
+      activa: 1,
+    });
+    await abrir(<AjustesScreen />);
+    await pulsar('Recurrentes (1)');
+    const interruptor = () =>
+      pantalla.root
+        .findAllByType(Switch)
+        .find((s) => s.props.accessibilityLabel === 'Recurrente Gimnasio activo')?.props;
+    expect(interruptor()?.value).toBe(true);
+
+    await act(async () => interruptor()?.onValueChange(false));
+    await esperar();
+    expect(interruptor()?.value).toBe(false);
+  });
+
   it('R-032: moves the rule form to an active account when its account is deactivated', async () => {
     const [principal, siguiente] = await cuentasService.listar();
     await abrir(<AjustesScreen />);

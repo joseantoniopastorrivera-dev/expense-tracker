@@ -55,6 +55,7 @@ Severity: critical / important / minor. Status: pending / fixed / discarded.
 | R-041 | Minor | `app/(tabs)/ajustes.tsx` | A double tap on "Añadir mensual" saves the rule once, but the second tap finds the form empty and shows "Datos incompletos", as if the rule had failed. *(ran)* | fixed |
 | R-042 | Minor | `app/(tabs)/ajustes.tsx:441,532,598` | The three add buttons show only an icon and have no `accessibilityLabel`, so a screen reader cannot name them. | fixed |
 | R-043 | Minor | `app/(tabs)/ajustes.tsx:600` | The star that marks a new place as favorite shows its state only by color and shape, so a screen reader can say neither what it is nor whether it is on. | fixed |
+| R-044 | Minor | `app/(tabs)/ajustes.tsx:624,638` | In the list of saved places, a screen reader reads the name but not that the row is a favorite switch or whether it is on, and it cannot name the delete button, which shows only an icon. | fixed |
 
 R-001 hides deeper type errors: once an import fails, its uses go unchecked. Run `tsc` again after fixing it.
 

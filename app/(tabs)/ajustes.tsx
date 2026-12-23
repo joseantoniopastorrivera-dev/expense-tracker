@@ -626,6 +626,9 @@ export default function AjustesScreen() {
                       <Pressable
                         style={styles.listRowLeft}
                         onPress={() => handleToggleFavorito(lug)}
+                        accessibilityRole="switch"
+                        accessibilityLabel={`Sitio ${lug.nombre} favorito`}
+                        accessibilityState={{ checked: isFav }}
                       >
                         <Ionicons
                           name={isFav ? 'star' : 'star-outline'}
@@ -641,6 +644,8 @@ export default function AjustesScreen() {
                           )
                         }
                         hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Eliminar ${lug.nombre}`}
                       >
                         <Ionicons
                           name="trash-outline"

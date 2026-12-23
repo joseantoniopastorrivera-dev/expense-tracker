@@ -442,6 +442,7 @@ export default function AjustesScreen() {
                   <Pressable
                     style={styles.addBtn}
                     onPress={handleAddCuenta}
+                    accessibilityRole="button"
                     accessibilityLabel="Añadir cuenta"
                   >
                     <Ionicons name="add" size={22} color={Colors.white} />

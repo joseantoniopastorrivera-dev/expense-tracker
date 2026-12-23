@@ -451,6 +451,19 @@ describe('settings', () => {
 
     expect(campo('Saldo ini.').props.keyboardType).toBe(teclado);
   });
+
+  it('R-042: names the button that adds an account', async () => {
+    await abrir(<AjustesScreen />);
+    await escribirEn('Nombre (ej. Banco, Efectivo)', 'Tarjeta');
+    const boton = pantalla.root
+      .findAllByType(Pressable)
+      .find((p) => p.props.accessibilityLabel === 'Añadir cuenta');
+    await act(async () => boton?.props.onPress());
+    await esperar();
+
+    expect(boton?.props.accessibilityRole).toBe('button');
+    expect(textos()).toContain('Cuentas (4)');
+  });
 });
 
 it('R-027: runs the due rules when the app returns to the foreground', async () => {

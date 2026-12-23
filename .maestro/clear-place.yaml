@@ -1,0 +1,18 @@
+# R-048: the icon that clears the place works apart from the button around it.
+appId: ${APP_ID}
+---
+- runFlow: common/start.yaml
+- tapOn: Registrar
+- assertVisible: Nuevo movimiento
+- hideKeyboard
+- scrollUntilVisible:
+    element: Sin lugar .opcional.
+- tapOn: Sin lugar .opcional.
+- tapOn: Ej. Vinoteca La Cepa
+- inputText: Bar
+- tapOn: Crear
+- assertNotVisible: Lugar o sitio habitual
+- takeScreenshot: clear-place-selected
+- tapOn: Quitar lugar
+- assertVisible: Sin lugar .opcional.
+- assertNotVisible: Lugar o sitio habitual

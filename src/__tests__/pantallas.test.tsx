@@ -91,7 +91,7 @@ async function pulsarIcono(etiqueta: string) {
     .findAllByType(Pressable)
     .find((p) => p.props.accessibilityLabel === etiqueta);
   if (boton?.props.accessibilityRole !== 'button') throw new Error(`No button named "${etiqueta}"`);
-  await act(async () => boton.props.onPress({ stopPropagation: () => undefined }));
+  await act(async () => boton.props.onPress());
   await esperar();
 }
 
@@ -206,6 +206,20 @@ describe('new transaction', () => {
     await pulsar('Guardar');
 
     expect((await movimientosService.listar())[0].etiquetas).toMatchObject([{ nombre: 'Viaje' }]);
+  });
+
+  it('R-048: the icon that clears the place sits outside the button that opens the selector', async () => {
+    await lugaresService.crear({ nombre: 'Bar', categoria_id: null, es_favorito: 0, notas: null });
+    await abrir(<NuevoMovimientoScreen />);
+    await pulsar('Sin lugar (opcional)');
+    await pulsar('Bar');
+
+    const quitar = (nodo: ReactTestInstance) => nodo.props.accessibilityLabel === 'Quitar lugar';
+    const abridor = pantalla.root
+      .findAllByType(Pressable)
+      .find((p) => p.findAllByType(Text).some((t) => contenido(t) === 'Bar'));
+    expect(pantalla.root.findAll(quitar)).not.toHaveLength(0);
+    expect(abridor?.findAll(quitar)).toHaveLength(0);
   });
 
   it('R-047: the place selector names the icons that close it and clear the place', async () => {

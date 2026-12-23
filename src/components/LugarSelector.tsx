@@ -80,49 +80,47 @@ export function LugarSelector({
 
   return (
     <View>
-      <Pressable
-        style={styles.trigger}
-        onPress={() => setModalVisible(true)}
-        accessibilityRole="button"
-      >
-        <View style={styles.triggerLeft}>
+      <View style={styles.trigger}>
+        <Pressable
+          style={styles.triggerBtn}
+          onPress={() => setModalVisible(true)}
+          accessibilityRole="button"
+        >
           <Ionicons
             name="location-outline"
             size={18}
             color={selectedLugar ? Colors.emeraldDark : Colors.textMuted}
           />
-          <Text
-            style={[
-              styles.triggerText,
-              !selectedLugar && styles.triggerPlaceholder,
-            ]}
-            numberOfLines={1}
-          >
-            {selectedLugar ? selectedLugar.nombre : 'Sin lugar (opcional)'}
-          </Text>
-          {selectedLugar && Boolean(selectedLugar.es_favorito) && (
-            <Ionicons name="star" size={14} color={Colors.warning} />
-          )}
-        </View>
-
-        <View style={styles.triggerRight}>
-          {selectedLugar && (
-            <Pressable
-              onPress={(e) => {
-                e.stopPropagation();
-                onSelect(null);
-              }}
-              hitSlop={8}
-              style={styles.clearBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Quitar lugar"
+          <View style={styles.triggerLeft}>
+            <Text
+              style={[
+                styles.triggerText,
+                !selectedLugar && styles.triggerPlaceholder,
+              ]}
+              numberOfLines={1}
             >
-              <Ionicons name="close-circle" size={18} color={Colors.textMuted} />
-            </Pressable>
-          )}
+              {selectedLugar ? selectedLugar.nombre : 'Sin lugar (opcional)'}
+            </Text>
+            {selectedLugar && Boolean(selectedLugar.es_favorito) && (
+              <Ionicons name="star" size={14} color={Colors.warning} />
+            )}
+          </View>
           <Ionicons name="chevron-down" size={18} color={Colors.textSecondary} />
-        </View>
-      </Pressable>
+        </Pressable>
+
+        {/* Outside the button above: VoiceOver cannot reach a button inside another */}
+        {selectedLugar && (
+          <Pressable
+            onPress={() => onSelect(null)}
+            hitSlop={8}
+            style={styles.clearBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Quitar lugar"
+          >
+            <Ionicons name="close-circle" size={18} color={Colors.textMuted} />
+          </Pressable>
+        )}
+      </View>
 
       <Modal
         visible={modalVisible}
@@ -254,11 +252,16 @@ const styles = StyleSheet.create({
   trigger: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.border,
     borderRadius: Radius.md,
+  },
+  triggerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
     paddingHorizontal: Spacing.md,
     paddingVertical: 12,
   },
@@ -278,13 +281,9 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
     fontWeight: '400',
   },
-  triggerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
   clearBtn: {
-    padding: 2,
+    paddingVertical: 12,
+    paddingRight: Spacing.md,
   },
   modalContainer: {
     flex: 1,

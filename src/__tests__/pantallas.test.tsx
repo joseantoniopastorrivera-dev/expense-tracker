@@ -398,6 +398,20 @@ describe('settings', () => {
     expect(boton?.props.accessibilityRole).toBe('button');
   });
 
+  it('R-043: the star of a new place says whether it is on', async () => {
+    await abrir(<AjustesScreen />);
+    await pulsar('Lugares (0)');
+    const estrella = () =>
+      pantalla.root
+        .findAllByType(Pressable)
+        .find((b) => b.props.accessibilityLabel === 'Sitio favorito')?.props;
+    const antes = estrella()?.accessibilityState.checked;
+    await act(async () => estrella()?.onPress());
+
+    expect(estrella()?.accessibilityRole).toBe('switch');
+    expect(estrella()?.accessibilityState.checked).toBe(!antes);
+  });
+
   it('R-032: moves the rule form to an active account when its account is deactivated', async () => {
     const [principal, siguiente] = await cuentasService.listar();
     await abrir(<AjustesScreen />);

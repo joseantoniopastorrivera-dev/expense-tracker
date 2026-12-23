@@ -58,6 +58,8 @@ Severity: critical / important / minor. Status: pending / fixed / discarded.
 | R-044 | Minor | `app/(tabs)/ajustes.tsx:624,638` | In the list of saved places, a screen reader reads the name but not that the row is a favorite switch or whether it is on, and it cannot name the delete button, which shows only an icon. | fixed |
 | R-045 | Minor | `app/(tabs)/ajustes.tsx:480,568,820` | The delete buttons of accounts, categories and recurring rules show only an icon and have no label, so a screen reader cannot say what they delete. | fixed |
 | R-046 | Minor | `app/(tabs)/ajustes.tsx:812` | The switch that pauses a recurring rule has no label, so a screen reader reads its state but not which rule it belongs to. | fixed |
+| R-047 | Minor | `app/(tabs)/historial.tsx:333`, `src/components/LugarSelector.tsx:110,134` | The icons that clear the search, clear the place and close the place selector have no label, so a screen reader cannot name them. | fixed |
+| R-048 | Minor | `src/components/LugarSelector.tsx:82,110` | The icon that clears the place sits inside the button that opens the selector. VoiceOver on iOS groups a button with its content, so it cannot reach the icon. The option "Ninguno / No especificar" of the selector does the same. | pending |
 
 R-001 hides deeper type errors: once an import fails, its uses go unchecked. Run `tsc` again after fixing it.
 

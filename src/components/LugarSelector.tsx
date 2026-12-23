@@ -114,6 +114,8 @@ export function LugarSelector({
               }}
               hitSlop={8}
               style={styles.clearBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Quitar lugar"
             >
               <Ionicons name="close-circle" size={18} color={Colors.textMuted} />
             </Pressable>
@@ -131,7 +133,12 @@ export function LugarSelector({
         <SafeAreaView style={styles.modalContainer} edges={['top', 'bottom']}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Lugar o sitio habitual</Text>
-            <Pressable onPress={() => setModalVisible(false)} hitSlop={10}>
+            <Pressable
+              onPress={() => setModalVisible(false)}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Cerrar"
+            >
               <Ionicons name="close" size={24} color={Colors.textPrimary} />
             </Pressable>
           </View>

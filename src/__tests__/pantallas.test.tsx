@@ -371,6 +371,33 @@ describe('settings', () => {
     expect(await recurrentesService.listar()).toHaveLength(1);
   });
 
+  it('R-041: a second tap after the rule is saved shows no error', async () => {
+    await abrir(<AjustesScreen />);
+    await pulsar('Recurrentes (0)');
+    await pulsar('Alimentación');
+    await escribirEn('Concepto (ej. Gimnasio, Nómina)', 'Gimnasio');
+    await escribirEn('Importe €', '30');
+    await pulsar('Añadir mensual');
+    await pulsar('Añadir mensual');
+
+    expect(await recurrentesService.listar()).toHaveLength(1);
+    expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Cuentas (3)', 'Añadir cuenta'],
+    ['Categorías (24)', 'Añadir categoría'],
+    ['Lugares (0)', 'Añadir lugar'],
+  ])('R-042: the add button of %s has a role and the label "%s"', async (seccion, etiqueta) => {
+    await abrir(<AjustesScreen />);
+    await pulsar(seccion);
+
+    const boton = pantalla.root
+      .findAllByType(Pressable)
+      .find((b) => b.props.accessibilityLabel === etiqueta);
+    expect(boton?.props.accessibilityRole).toBe('button');
+  });
+
   it('R-032: moves the rule form to an active account when its account is deactivated', async () => {
     const [principal, siguiente] = await cuentasService.listar();
     await abrir(<AjustesScreen />);

@@ -210,6 +210,8 @@ export default function AjustesScreen() {
 
   const handleAddRecurrente = async () => {
     const concepto = recConcepto.trim();
+    // Empty form: a second tap lands here once the first has saved the rule
+    if (!concepto && !recImporte.trim()) return;
     const importe = parseImporte(recImporte);
     const dia = Number(recDia);
 
@@ -533,7 +535,12 @@ export default function AjustesScreen() {
                     value={nuevaCatNombre}
                     onChangeText={setNuevaCatNombre}
                   />
-                  <Pressable style={styles.addBtn} onPress={handleAddCategoria}>
+                  <Pressable
+                    style={styles.addBtn}
+                    onPress={handleAddCategoria}
+                    accessibilityRole="button"
+                    accessibilityLabel="Añadir categoría"
+                  >
                     <Ionicons name="add" size={22} color={Colors.white} />
                   </Pressable>
                 </View>
@@ -599,7 +606,12 @@ export default function AjustesScreen() {
                       color={nuevoLugarFav ? Colors.warning : Colors.textMuted}
                     />
                   </Pressable>
-                  <Pressable style={styles.addBtn} onPress={handleAddLugar}>
+                  <Pressable
+                    style={styles.addBtn}
+                    onPress={handleAddLugar}
+                    accessibilityRole="button"
+                    accessibilityLabel="Añadir lugar"
+                  >
                     <Ionicons name="add" size={22} color={Colors.white} />
                   </Pressable>
                 </View>

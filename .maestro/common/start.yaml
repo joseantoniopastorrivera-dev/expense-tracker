@@ -1,7 +1,7 @@
 appId: ${APP_ID}
 ---
-- launchApp:
-    clearState: true
+# run.sh has already cleared the data.
+- launchApp
 - extendedWaitUntil:
     visible: Balance total disponible
     timeout: 60000

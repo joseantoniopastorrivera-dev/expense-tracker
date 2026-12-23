@@ -19,6 +19,9 @@ adb logcat -c
 
 for flow in "$flows"/*.yaml; do
   name=$(basename "$flow" .yaml)
+  # Android removes the old task about a second after the clear. That kills an app
+  # that starts in the meantime, as it can with the clearState option of Maestro.
+  adb shell pm clear "$APP_ID" && sleep 3
   maestro test --env APP_ID="$APP_ID" --debug-output "debug/$name" "$flow" || failed+=("$name")
   adb exec-out screencap -p > "$name-end.png"
   # The app keeps only its newest export.

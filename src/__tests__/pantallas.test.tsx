@@ -388,12 +388,14 @@ describe('settings', () => {
     ['Cuentas (3)', 'Añadir cuenta'],
     ['Categorías (24)', 'Añadir categoría'],
     ['Lugares (0)', 'Añadir lugar'],
-  ])('R-042: the add button of %s has the label "%s"', async (seccion, etiqueta) => {
+  ])('R-042: the add button of %s has a role and the label "%s"', async (seccion, etiqueta) => {
     await abrir(<AjustesScreen />);
     await pulsar(seccion);
 
-    const botones = pantalla.root.findAllByType(Pressable);
-    expect(botones.some((b) => b.props.accessibilityLabel === etiqueta)).toBe(true);
+    const boton = pantalla.root
+      .findAllByType(Pressable)
+      .find((b) => b.props.accessibilityLabel === etiqueta);
+    expect(boton?.props.accessibilityRole).toBe('button');
   });
 
   it('R-032: moves the rule form to an active account when its account is deactivated', async () => {

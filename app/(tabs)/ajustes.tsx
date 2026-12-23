@@ -538,6 +538,7 @@ export default function AjustesScreen() {
                   <Pressable
                     style={styles.addBtn}
                     onPress={handleAddCategoria}
+                    accessibilityRole="button"
                     accessibilityLabel="Añadir categoría"
                   >
                     <Ionicons name="add" size={22} color={Colors.white} />
@@ -608,6 +609,7 @@ export default function AjustesScreen() {
                   <Pressable
                     style={styles.addBtn}
                     onPress={handleAddLugar}
+                    accessibilityRole="button"
                     accessibilityLabel="Añadir lugar"
                   >
                     <Ionicons name="add" size={22} color={Colors.white} />

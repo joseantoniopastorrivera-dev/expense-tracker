@@ -808,6 +808,7 @@ export default function AjustesScreen() {
 
                       <View style={styles.recActions}>
                         <Switch
+                          accessibilityLabel={`Recurrente ${rec.concepto} activo`}
                           value={activo}
                           onValueChange={() =>
                             guardar(

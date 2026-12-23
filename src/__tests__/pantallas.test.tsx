@@ -12,6 +12,7 @@ import {
   categoriasService,
   cuentasService,
   etiquetasService,
+  lugaresService,
   movimientosService,
   recurrentesService,
   type MovimientoInput,
@@ -410,6 +411,27 @@ describe('settings', () => {
 
     expect(estrella()?.accessibilityRole).toBe('switch');
     expect(estrella()?.accessibilityState.checked).toBe(!antes);
+  });
+
+  it('R-044: each saved place names its star and its delete button', async () => {
+    await lugaresService.crear({ nombre: 'Bar', categoria_id: null, es_favorito: 0, notas: null });
+    await abrir(<AjustesScreen />);
+    await pulsar('Lugares (1)');
+    const conEtiqueta = (etiqueta: string) =>
+      pantalla.root
+        .findAllByType(Pressable)
+        .find((b) => b.props.accessibilityLabel === etiqueta)?.props;
+    expect(conEtiqueta('Sitio Bar favorito')).toMatchObject({
+      accessibilityRole: 'switch',
+      accessibilityState: { checked: false },
+    });
+
+    await pulsar('Bar');
+    expect(conEtiqueta('Sitio Bar favorito')?.accessibilityState).toEqual({ checked: true });
+
+    expect(conEtiqueta('Eliminar Bar')?.accessibilityRole).toBe('button');
+    await act(async () => conEtiqueta('Eliminar Bar')?.onPress());
+    expect(Alert.alert).toHaveBeenCalled();
   });
 
   it('R-032: moves the rule form to an active account when its account is deactivated', async () => {

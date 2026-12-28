@@ -2,7 +2,8 @@
 
 ## Current state
 
-- **Last session (2026-12-22):** EAS Build compiled the first APK (version 0.1.0, `versionCode` 1, `preview` profile, commit `a9951de`), and it ran on an API 34 emulator in GitHub Actions. Its seven Maestro flows pass, and the exported `.db` and `.csv` hold the right data. The run added R-041 and R-042, both minor and now fixed. No phone has run the app yet.
+- **Last session (2026-12-23):** pull requests #17 to #24 fixed R-041 to R-048, all minor; R-042 to R-048 concern screen readers. The eight Maestro flows pass on an API 34 emulator in GitHub Actions. Every finding is now fixed. No phone has run the app yet.
+- **First APK (2026-12-22):** EAS Build compiled the first APK (version 0.1.0, `versionCode` 1, `preview` profile, commit `a9951de`). It passed the seven flows of that date on the emulator, and the exported `.db` and `.csv` held the right data. It predates the fixes for R-041 to R-048.
 - **Phase:** ready for a first run on a phone.
 - **Next step:** install the APK on an Android phone and check keyboards, safe areas, sharing and the exported `.db` in Metabase. Then repeat the check on iOS and plan the rename to English.
 

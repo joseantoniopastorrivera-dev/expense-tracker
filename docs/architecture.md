@@ -1,6 +1,6 @@
 # Architecture
 
-This is the design agreed in the Gemini chats (`docs/gemini/`). `docs/revision.md` logs the gaps found between the code and this design, and marks every one as fixed.
+This design started in the Gemini chats (`docs/gemini/`) and changed during the audit: for example, amounts are now integer cents. `docs/revision.md` logs the gaps found between the code and this design, and marks every one as fixed.
 
 ## Stack
 
@@ -23,7 +23,7 @@ app/
     ajustes.tsx          Accounts, categories, places, recurring rules and export
     nuevo-placeholder.tsx  Empty route behind the central "+" tab
 src/
-  db/                    Connection, schema, seed data and the Metabase view
+  db/                    Connection, schema, seed data and the Metabase views
   models/                Domain types
   services/              Business logic: catalogues, transactions, recurring rules, export
   hooks/                 Reload of the screens when recurring rules create transactions

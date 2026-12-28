@@ -14,7 +14,7 @@ Two people use the app, one phone each. It needs no account, server or connectio
 
 The project is also an experiment. Gemini wrote all the initial code across separate chats, and that code went into the repository untouched. An audit then logged the problems, and small pull requests fixed them with tests (see [The review](#the-review)).
 
-**Status:** in development. CI type-checks, tests and bundles the app on every pull request; the check on real phones is in progress.
+**Status:** in development. CI type-checks, tests and bundles the app on every pull request, and the app passes its flows on an Android emulator. No phone has run it yet.
 
 ---
 
@@ -116,7 +116,9 @@ Each Gemini chat wrote one layer without seeing the others, so the first version
 | `src/components/` | Reusable interface parts |
 | `src/utils/` | Pure functions for amounts, dates and text |
 | `docs/` | Architecture, audit board and original chats |
+| `.maestro/` | Maestro flows for the Android emulator |
 | `.github/workflows/ci.yml` | Type check, tests and bundle |
+| `.github/workflows/android.yml` | Emulator run, started by hand |
 
 </details>
 
